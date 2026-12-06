@@ -86,7 +86,7 @@ for (const theme of ['light', 'dark']) {
       await expect(active).toHaveCount(1);
       await expect(active).toHaveCSS('border-left-width', '3px');
       if (!mobile) {
-        const calendar = page.locator('aside').getByTitle('Service Calendar', { exact: true });
+        const calendar = page.locator('aside').getByTitle('Calendar', { exact: true });
         await calendar.hover();
         expect(await calendar.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(await active.evaluate(el => getComputedStyle(el).backgroundColor));
       }

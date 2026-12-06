@@ -174,11 +174,11 @@ const DPC_ANCHOR_CHAP_KEY = "dpc_bible_anchor_chapter";
 const DPC_ANCHOR_DATE_KEY = "dpc_bible_anchor_date";
 const DPC_ANCHOR_MODE_KEY = "dpc_bible_anchor_mode";
 
-// Default church calibration anchor: Sunday Sept 13, 2026 concludes on Ezekiel 29 (Ezekiel 25–29)
-export const DEFAULT_ANCHOR_BOOK = "Ezekiel";
-export const DEFAULT_ANCHOR_CHAPTER = 29;
-export const DEFAULT_ANCHOR_DATE = "2026-09-13";
-export const DEFAULT_ANCHOR_MODE: "ends_on" | "starts_on" = "ends_on";
+// The annual plan starts with Genesis 1 on January 1 of the selected year.
+export const DEFAULT_ANCHOR_BOOK = "Genesis";
+export const DEFAULT_ANCHOR_CHAPTER = 1;
+export const DEFAULT_ANCHOR_DATE = "2026-01-01";
+export const DEFAULT_ANCHOR_MODE: "ends_on" | "starts_on" = "starts_on";
 
 export interface ReadingPlanAnchorConfig {
   book: string;
@@ -188,7 +188,7 @@ export interface ReadingPlanAnchorConfig {
 }
 
 /**
- * Get current church reading plan anchor (defaults to Ezekiel 29 on 2026-09-13)
+ * Get the annual Genesis-first default or an explicitly customized reading anchor.
  */
 export function getReadingPlanAnchor(): ReadingPlanAnchorConfig {
   if (typeof window === "undefined" || !window.localStorage) {
@@ -204,7 +204,12 @@ export function getReadingPlanAnchor(): ReadingPlanAnchorConfig {
   const storedDate = localStorage.getItem(DPC_ANCHOR_DATE_KEY);
   const storedMode = localStorage.getItem(DPC_ANCHOR_MODE_KEY) as "ends_on" | "starts_on" | null;
 
-  if (storedBook && storedChap) {
+  // Older versions persisted their built-in Ezekiel benchmark when resetting.
+  // Treat that exact preset as the default so existing installations are corrected too.
+  const legacyDefault = storedBook === 'Ezekiel' && storedChap === '29'
+    && (!storedDate || storedDate === '2026-09-13')
+    && (!storedMode || storedMode === 'ends_on');
+  if (storedBook && storedChap && !legacyDefault) {
     const chapNum = parseInt(storedChap, 10);
     if (!isNaN(chapNum) && chapNum > 0) {
       return {
@@ -249,11 +254,11 @@ export function setReadingPlanAnchor(
 }
 
 /**
- * Reset reading plan anchor to church default (Ezekiel 29 on Sunday Sept 13, 2026)
+ * Reset the reading plan to Genesis 1 on January 1.
  */
 export function resetReadingPlanOffset(toChurchDefault: boolean = true): void {
   if (toChurchDefault) {
-    setReadingPlanAnchor(DEFAULT_ANCHOR_BOOK, DEFAULT_ANCHOR_CHAPTER, DEFAULT_ANCHOR_DATE, "ends_on");
+    setReadingPlanAnchor(DEFAULT_ANCHOR_BOOK, DEFAULT_ANCHOR_CHAPTER, DEFAULT_ANCHOR_DATE, DEFAULT_ANCHOR_MODE);
   } else {
     // Standard Jan 1 start (Genesis 1)
     setReadingPlanAnchor("Genesis", 1, "2026-01-01", "starts_on");
@@ -300,7 +305,7 @@ export function clearPlanCache(): void {
 
 /**
  * Generates the full 365-day (or 366-day) Bible Reading Plan for a specific year,
- * anchored directly to the church benchmark (Sunday Sept 13, 2026 ends on Ezekiel 29).
+ * starting at Genesis 1 on January 1 unless explicitly calibrated by the user.
  * Schedule rule:
  * - Monday to Saturday: 3 chapters
  * - Sunday: 5 chapters

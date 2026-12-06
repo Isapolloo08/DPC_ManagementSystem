@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, chromium, type Page } from '@playwright/test';
 
 test.use({ timezoneId: 'Asia/Manila' });
 const summary = {
@@ -38,6 +38,7 @@ async function prepare(page: Page, theme = 'dark', options: { empty?: boolean; f
     else if (path.endsWith('/members/birthdays')) json = { celebrants: [], counts: {} };
     else if (path.endsWith('/members/baptism-candidates/qualified')) json = { candidates: [], counts: {} };
     else if (path.endsWith('/duty/schedule') || path.endsWith('/dishwashing/schedule')) json = { schedule: [] };
+    else if (path.endsWith('/backup/storage')) json = { databaseBytes: 400 * 1024 ** 2, budgetBytes: null, updatedAt: '2026-10-08T10:00:00Z' };
     else if (path.endsWith('/backup/summary')) {
       if (options.failure) { await route.fulfill({ status: 503, json: { error: 'Overview temporarily unavailable' } }); return; }
       json = options.empty ? { ...summary, yearlyBreakdown: [] } : summary;
@@ -158,3 +159,83 @@ for (const [state, label] of [['offline', 'Offline'], ['setup', 'Setup required'
     expect(writes).toEqual([]);
   });
 }
+
+test('large browser backup keeps settings alive without JSON reserialization',async({},info)=>{
+    const browser=await chromium.launch({args:['--js-flags=--max-old-space-size=32']});
+    const context=await browser.newContext({baseURL:info.project.use.baseURL as string,timezoneId:'Asia/Manila'});
+    const page=await context.newPage();
+    try {
+    const state=await prepare(page,'light');
+    const payload={system:'DPC-ManagementSystem',version:'1.0',data:{attendance:Array.from({length:100000},(_,id)=>({id,notes:'Synthetic regression record '.repeat(12)}))}};
+    await page.route('**/api/backup/export',route=>route.fulfill({json:payload}));
+    await page.getByRole('button',{name:/Create backup/}).click();
+    const dialog=page.getByRole('dialog',{name:'Generate Full Database Backup'});
+    await dialog.getByLabel('Account password').fill('fixture-password');
+    const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:'Generate & Download Backup'}).click()]);
+    expect(await download.failure()).toBeNull();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('region',{name:'Backup and data workspace'})).toBeVisible();
+    expect(state.errors).toEqual([]);expect(state.writes).toEqual([]);
+    } finally {await browser.close();}
+});
+
+test('desktop backup waits for native completion and handles cancel and save errors',async({page})=>{
+  await page.addInitScript(()=>{
+    (window as any).__backupCalls=[];(window as any).__backupResult={cancelled:true};
+    (window as any).electronAPI={isElectron:true,saveBackup:async(input:any)=>{(window as any).__backupCalls.push(input);return (window as any).__backupResult;}};
+  });
+  const state=await prepare(page,'light');
+  await page.getByRole('button',{name:/Create backup/}).click();
+  const dialog=page.getByRole('dialog',{name:'Generate Full Database Backup'});
+  await dialog.getByLabel('Account password').fill('fixture-password');
+  await dialog.getByRole('button',{name:'Generate & Download Backup'}).click();
+  await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Generate & Download Backup'})).toBeEnabled();
+  await page.evaluate(()=>{(window as any).__backupResult={cancelled:false,error:'Disk write failed. Please retry.'};});
+  await dialog.getByRole('button',{name:'Generate & Download Backup'}).click();await expect(dialog).toContainText('Disk write failed. Please retry.');
+  await page.evaluate(()=>{(window as any).__backupResult={cancelled:false,bytes:419430400};});
+  await dialog.getByRole('button',{name:'Generate & Download Backup'}).click();await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(()=>(window as any).__backupCalls.map((input:any)=>({year:input.year,passwordProvided:input.password==='fixture-password',tokenProvided:!!input.token})))).toEqual(Array.from({length:3},()=>({year:'all',passwordProvided:true,tokenProvided:true})));
+  expect(state.errors).toEqual([]);expect(state.writes).toEqual([]);
+});
+
+
+test('storage measurement refreshes, preserves stale data, and saves a reminder budget', async ({ page }) => {
+  await prepare(page, 'light');
+  const panel = page.getByRole('region', { name: 'Database storage', exact: true });
+  await expect(panel.getByText('400.00 MB', { exact: true })).toBeVisible();
+  await expect(panel.getByText(/No total storage cap/)).toBeVisible();
+  let databaseBytes = 450 * 1024 ** 2;
+  let budgetBytes: number | null = null;
+  let failed = false;
+  await page.route('**/api/backup/storage', route => route.fulfill(failed
+    ? { status: 503, json: { error: 'Storage temporarily unavailable' } }
+    : { json: { databaseBytes, budgetBytes, updatedAt: new Date().toISOString() } }));
+  await page.route('**/api/backup/storage-budget', route => {
+    expect(route.request().method()).toBe('PUT');
+    budgetBytes = route.request().postDataJSON().budgetBytes;
+    return route.fulfill({ json: { success: true } });
+  });
+  await panel.getByRole('button', { name: 'Refresh storage usage' }).click();
+  await expect(panel.getByText('450.00 MB', { exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: 'Set backup reminder' }).click();
+  await panel.getByLabel('Reminder budget', { exact: true }).fill('500');
+  await panel.getByRole('button', { name: 'Save reminder' }).click();
+  await expect(panel.getByText('90.0% of 500.00 MB reminder budget')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Back up now' })).toBeVisible();
+  failed = true;
+  await panel.getByRole('button', { name: 'Refresh storage usage' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Storage temporarily unavailable');
+  await expect(panel.getByText('450.00 MB', { exact: true })).toBeVisible();
+  failed = false;
+  databaseBytes = 550 * 1024 ** 2;
+  await panel.getByRole('button', { name: 'Refresh storage usage' }).click();
+  await expect(panel.getByText('Reminder budget reached', { exact: true })).toBeVisible();
+  await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+  await panel.getByRole('button', { name: 'Set backup reminder' }).click();
+  await panel.getByRole('button', { name: 'Clear reminder' }).click();
+  await expect(panel.getByText(/No total storage cap/)).toBeVisible();
+  await page.clock.install();
+  databaseBytes = 600 * 1024 ** 2;
+  await page.clock.runFor(30_100);
+  await expect(panel.getByText('600.00 MB', { exact: true })).toBeVisible();
+});

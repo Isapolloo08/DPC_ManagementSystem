@@ -1,0 +1,31 @@
+1
+00:00:00,100 --> 00:00:04,835
+Welcome sa DPC Management System. Kasama ng ating church community.
+
+2
+00:00:05,100 --> 00:00:12,135
+Mula sa dashboard, madaling makita ang impormasyon at ma-access ang members at families, ayon sa inyong role.
+
+3
+00:00:13,100 --> 00:00:20,063
+I-record ang Sunday attendance gamit ang Batch Roll Call, at kumpirmahin ang actual event attendance sa check-in.
+
+4
+00:00:23,100 --> 00:00:30,111
+Suportahan ang paglago sa pananampalataya sa Bible Study Groups, Curriculum, at Daily Bible Reading schedule.
+
+5
+00:00:33,100 --> 00:00:40,015
+Ayusin ang church activities sa Calendar, tingnan ang invitation responses, at subaybayan ang Planned Visits.
+
+6
+00:00:43,100 --> 00:00:49,487
+Makita ang Saturday Duty at Dishwashing assignments, at manatiling updated sa church announcements.
+
+7
+00:00:51,100 --> 00:00:56,835
+Kasama rin ang notifications, analytics, account management, at backups para sa authorized users.
+
+8
+00:00:57,100 --> 00:00:59,407
+Daet Presbyterian Church.

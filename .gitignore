@@ -54,3 +54,8 @@ dist/
 /test-results/
 /playwright/.auth/
 .env.playwright.local
+.recovery/
+server/load-seed-report.json
+.neon
+
+video-output/

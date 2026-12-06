@@ -9,7 +9,7 @@ import { useGuideDataState } from "../components/help/GuideDataContext";
 import { UserActivityStats } from "../types";
 import {
   User as UserIcon, Lock, Shield, BarChart3, CheckCircle2, AlertCircle,
-  Eye, EyeOff, Save, KeyRound, Building, Phone, Mail,
+  Eye, EyeOff, Save, Pencil, KeyRound, Building, Phone, Mail,
   Calendar, MapPin, Briefcase, GraduationCap, Users, Heart,
   Check, ShieldCheck, Clock, BookOpen, Utensils, RefreshCw
 } from "lucide-react";
@@ -40,6 +40,9 @@ export const ProfilePage: React.FC = () => {
     facebook_account: ""
   });
 
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [savedProfile, setSavedProfile] = useState(formData);
+
   // Password change state
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: "",
@@ -64,22 +67,23 @@ export const ProfilePage: React.FC = () => {
 
   useEffect(() => {
     if (user) {
+      setIsEditingProfile(false);
       setFormData({
         name: user.name || "",
         username: user.username || "",
         email: user.email || "",
-        contact_phone: user.contact_phone || user.member?.contact_phone || "",
-        birthdate: user.member?.birthdate || "",
-        gender: user.member?.gender || "Male",
-        address: user.member?.address || "",
-        occupation: user.member?.occupation || "",
-        hobbies: user.member?.hobbies || "",
-        school_name: user.member?.school_name || "",
-        program_major: user.member?.program_major || "",
-        guardian_names: user.member?.guardian_names || "",
-        guardian_phone: user.member?.guardian_phone || "",
-        family_details: user.member?.family_details || "",
-        facebook_account: user.member?.facebook_account || ""
+        contact_phone: (user.member ? user.member.contact_phone : user.profile_details?.contact_phone) || user.contact_phone || "",
+        birthdate: (user.member ? user.member.birthdate : user.profile_details?.birthdate) || "",
+        gender: (user.member ? user.member.gender : user.profile_details?.gender) || "Male",
+        address: (user.member ? user.member.address : user.profile_details?.address) || "",
+        occupation: (user.member ? user.member.occupation : user.profile_details?.occupation) || "",
+        hobbies: (user.member ? user.member.hobbies : user.profile_details?.hobbies) || "",
+        school_name: (user.member ? user.member.school_name : user.profile_details?.school_name) || "",
+        program_major: (user.member ? user.member.program_major : user.profile_details?.program_major) || "",
+        guardian_names: (user.member ? user.member.guardian_names : user.profile_details?.guardian_names) || "",
+        guardian_phone: (user.member ? user.member.guardian_phone : user.profile_details?.guardian_phone) || "",
+        family_details: (user.member ? user.member.family_details : user.profile_details?.family_details) || "",
+        facebook_account: (user.member ? user.member.facebook_account : user.profile_details?.facebook_account) || ""
       });
 
       setPasswordForm({
@@ -222,6 +226,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isEditingProfile || savingProfile) return;
     setSavingProfile(true);
     setProfileSuccessMsg(null);
     setProfileErrorMsg(null);
@@ -230,6 +235,7 @@ export const ProfilePage: React.FC = () => {
       await api.updateProfile(formData);
       setProfileSuccessMsg("Profile information updated successfully!");
       await refreshUserData();
+      setIsEditingProfile(false);
       setTimeout(() => setProfileSuccessMsg(null), 4000);
     } catch (err: any) {
       setProfileErrorMsg(err.message || "Failed to update profile");
@@ -369,6 +375,11 @@ export const ProfilePage: React.FC = () => {
         {/* TAB 1: PERSONAL & ACCOUNT DETAILS */}
         {activeTab === "personal" && (
           <form data-guide="profile-form" onSubmit={handleProfileSubmit} className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-stone-500">{isEditingProfile ? "Update your details, then save or cancel your changes." : "Your profile details are read-only. Choose Edit to make changes."}</p>
+              {!isEditingProfile && <button type="button" data-guide="profile-edit" onClick={() => { setSavedProfile(formData); setIsEditingProfile(true); setProfileSuccessMsg(null); setProfileErrorMsg(null); }} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-indigo-950 hover:bg-slate-50"><Pencil className="h-4 w-4" />Edit</button>}
+            </div>
+
             {profileSuccessMsg && (
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium flex items-center gap-3 shadow-2xs">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
@@ -395,8 +406,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Full Name</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     required
+                    aria-label="Full Name"
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo font-medium text-indigo-950 text-xs"
@@ -406,8 +419,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Username</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. mark.angelo"
+                    aria-label="Username"
                     value={formData.username}
                     onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo font-medium text-indigo-950 text-xs"
@@ -417,8 +432,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Email Address</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="email"
                     required
+                    aria-label="Email Address"
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo font-medium text-indigo-950 text-xs"
@@ -440,8 +457,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Contact Phone</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. 0917-123-4567"
+                    aria-label="Contact Phone"
                     value={formData.contact_phone}
                     onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -451,7 +470,9 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Date of Birth</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="date"
+                    aria-label="Date of Birth"
                     value={formData.birthdate}
                     onChange={(e) => setFormData({ ...formData, birthdate: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -461,6 +482,8 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Gender</label>
                   <select
+                    disabled={!isEditingProfile || savingProfile}
+                    aria-label="Gender"
                     value={formData.gender}
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs font-medium"
@@ -473,8 +496,10 @@ export const ProfilePage: React.FC = () => {
                 <div className="sm:col-span-3">
                   <label className="block font-medium text-charcoal/70 mb-1.5">Complete Home Address</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. Brgy. Gahonon, Daet, Camarines Norte"
+                    aria-label="Complete Home Address"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -496,8 +521,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Occupation / Workplace</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. Software Engineer, Teacher, Nurse, Student"
+                    aria-label="Occupation / Workplace"
                     value={formData.occupation}
                     onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -507,8 +534,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Hobbies & Talents</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. Music, Guitar, Cooking, Sports"
+                    aria-label="Hobbies / Interests"
                     value={formData.hobbies}
                     onChange={(e) => setFormData({ ...formData, hobbies: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -518,8 +547,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">College / University</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. CNSC / Mabini Colleges / SLSU"
+                    aria-label="School Name"
                     value={formData.school_name}
                     onChange={(e) => setFormData({ ...formData, school_name: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -529,8 +560,10 @@ export const ProfilePage: React.FC = () => {
                 <div>
                   <label className="block font-medium text-charcoal/70 mb-1.5">Degree Program & Major</label>
                   <input
+                    readOnly={!isEditingProfile || savingProfile}
                     type="text"
                     placeholder="e.g. BS Information Technology, BS Accountancy"
+                    aria-label="Program / Major"
                     value={formData.program_major}
                     onChange={(e) => setFormData({ ...formData, program_major: e.target.value })}
                     className="w-full bg-ivory-light/60 p-3 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo text-xs"
@@ -539,8 +572,10 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
+            {isEditingProfile && (<>
             {/* Save Button */}
             <div className="flex items-center justify-end gap-3 pt-2">
+              <button type="button" disabled={savingProfile} onClick={() => { setFormData(savedProfile); setIsEditingProfile(false); setProfileErrorMsg(null); }} className="rounded-xl border border-slate-200 px-5 py-3 text-xs font-medium text-indigo-950 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
               <button data-guide="profile-save"
                 type="submit"
                 disabled={savingProfile}
@@ -550,7 +585,8 @@ export const ProfilePage: React.FC = () => {
                 <span>{savingProfile ? "Saving Changes..." : "Save Profile Changes"}</span>
               </button>
             </div>
-          </form>
+                      </>)}
+</form>
         )}
 
         {/* TAB 2: PASSWORD & SECURITY */}

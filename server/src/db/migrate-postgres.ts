@@ -1,22 +1,23 @@
 import postgres from "postgres";
 import fs from "fs";
 import dotenv from "dotenv";
-import { getMigrationFilePath, cleanDbConnectionString } from "./schema";
+import { getMigrationFilePath, getDirectDbConnectionString, isRemotePostgres } from "./schema";
 
 dotenv.config();
 
-const connectionString = cleanDbConnectionString(process.env.DATABASE_URL);
+// Use direct (unpooled) connection for schema migrations when available (Neon best practice).
+const connectionString = getDirectDbConnectionString();
 
 export async function runPostgresMigrations() {
   console.log(`🔌 Connecting to PostgreSQL at: ${connectionString.replace(/:[^:@]+@/, ":****@")}`);
 
-  const isSupabaseOrRemote = connectionString.includes("supabase") || connectionString.includes("render") || connectionString.includes("sslmode=require") || process.env.NODE_ENV === "production";
+  const isRemote = isRemotePostgres(connectionString) || process.env.NODE_ENV === "production";
 
   const sql = postgres(connectionString, {
     max: 1,
     connect_timeout: 15,
     idle_timeout: 10,
-    ssl: isSupabaseOrRemote ? "require" : undefined,
+    ssl: isRemote ? "require" : undefined,
     onnotice: () => {}
   });
 

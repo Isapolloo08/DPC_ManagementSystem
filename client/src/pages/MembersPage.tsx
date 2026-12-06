@@ -2,6 +2,7 @@ import { FilterPanel } from "../components/common/FilterPanel";
 import { PageHeader } from "../components/common/PageHeader";
 import { MemberRowActions } from "../features/members/components/MemberRowActions";
 import { MemberDeleteDialog } from "../features/members/components/MemberDeleteDialog";
+import { ExistingHouseholdSelect } from "../features/members/components/ExistingHouseholdSelect";
 import './members.css';
 import { Pagination } from "../components/common/Pagination";
 import { usePageControls, useDebouncedValue } from "../hooks/useListPagination";
@@ -133,6 +134,7 @@ export const MembersPage: React.FC = () => {
   // Comprehensive Attendance Summary & Streaks Modal State
   const [attendanceSummaryMember, setAttendanceSummaryMember] = useState<Member | null>(null);
   const [attendanceSummaryInitialTab, setAttendanceSummaryInitialTab] = useState<"overview" | "logs" | "monthly" | "milestones" | "audit">("overview");
+  const [returnToProfileMember, setReturnToProfileMember] = useState<Member | null>(null);
 
   // Custom Confirmation & Alert Modal State
   const [confirmModalConfig, setConfirmModalConfig] = useState<{
@@ -391,24 +393,24 @@ export const MembersPage: React.FC = () => {
   const isInitialMemberLoad = loading && !hasLoaded;
 
   useEffect(() => {
-    const toolbar = directoryToolbarRef.current;
-    const pagination = memberPaginationRef.current;
-    const workspace = toolbar?.closest("main");
-    if (!toolbar || !pagination || !workspace) return;
+    const list = memberListRef.current;
+    const table = list?.querySelector("table");
+    if (!list || !table) return;
 
-    // Reserve room for the controls and pagination inside the app's scroll area.
+    // Show ten complete records, even when the page controls occupy most of the viewport.
+    // Measure actual rows so wrapped names and status badges are not clipped.
     const resizeList = () => {
-      const styles = getComputedStyle(workspace);
-      const gutters = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-      setMemberListMaxHeight(Math.max(160,
-        workspace.clientHeight - toolbar.offsetHeight - pagination.offsetHeight - gutters - 24
-      ));
+      const rows = Array.from(table.querySelectorAll("tbody > tr")).slice(0, 10);
+      const headerHeight = table.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+      const scrollbarHeight = list.offsetHeight - list.clientHeight;
+      setMemberListMaxHeight(Math.ceil(headerHeight + rows.reduce((height, row) => height + row.getBoundingClientRect().height, 0)) + scrollbarHeight + 2);
     };
     const observer = new ResizeObserver(resizeList);
-    [workspace, toolbar, pagination].forEach(element => observer.observe(element));
+    observer.observe(table);
+    table.querySelectorAll("thead, tbody > tr:nth-child(-n+10)").forEach(element => observer.observe(element));
     resizeList();
     return () => observer.disconnect();
-  }, [activeTab, isInitialMemberLoad]);
+  }, [activeTab, isInitialMemberLoad, members]);
 
   useEffect(() => {
     if (memberListRef.current) memberListRef.current.scrollTop = 0;
@@ -1754,7 +1756,7 @@ export const MembersPage: React.FC = () => {
       )}
 
       {/* Tabs, Search & Birthday Filter Bar */}
-      <div ref={directoryToolbarRef} data-directory-toolbar className="sticky top-0 z-30 space-y-2 rounded-3xl bg-[var(--surface-2)] py-2">
+      <div ref={directoryToolbarRef} data-directory-toolbar className="relative z-30 space-y-2 rounded-3xl bg-[var(--surface-2)] py-2">
         <div className="bg-white p-3 rounded-2xl border border-stone-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
           {/* Tab switchers */}
           <div className="page-tabs flex items-center bg-indigo-50/60 p-1.5 rounded-2xl w-full xl:w-auto border border-indigo-100/60">
@@ -1835,7 +1837,7 @@ export const MembersPage: React.FC = () => {
           {activeTab === "members" && (
           <div className="filter-panel-layout space-y-2">
             {/* Status Categories */}
-            <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap bg-white p-2.5 rounded-2xl border border-indigo-100/90 shadow-2xs text-xs [&>*]:shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white p-2.5 rounded-2xl border border-indigo-100/90 shadow-2xs text-xs [&>*]:shrink-0">
               <span className="font-medium text-indigo-950 flex items-center gap-1.5 mr-1 text-[12px] uppercase tracking-wider">
                 <ShieldCheck className="w-3.5 h-3.5 text-indigo-700" />
                 <span>Status:</span>
@@ -1853,28 +1855,31 @@ export const MembersPage: React.FC = () => {
                   key={pill.id}
                   aria-pressed={membershipFilter === pill.id}
                   onClick={() => setMembershipFilter(pill.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${membershipFilter === pill.id
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${membershipFilter === pill.id
                     ? "bg-indigo-900 text-white shadow-xs border border-indigo-800 scale-[1.02]"
                     : "bg-white text-charcoal/70 hover:bg-indigo-50/60 border border-indigo-100"
                     }`}
                 >
-                  <span>{pill.icon}</span>
+                  {pill.icon && <span>{pill.icon}</span>}
                   <span>{pill.label}</span>
                 </button>
               ))}
 
               {membershipFilter !== "all" && (
                 <button
+                  type="button"
                   onClick={() => setMembershipFilter("all")}
-                  className="text-[12px] text-rose-600 font-medium hover:underline ml-auto flex items-center gap-1 cursor-pointer"
+                  title="Clear status filter"
+                  aria-label="Clear status filter"
+                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-medium ml-auto inline-flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" /> Clear Status Filter
+                  <X className="w-3.5 h-3.5" /> Clear
                 </button>
               )}
             </div>
 
             {/* Birthday Celebrant Quick Filters */}
-            <div data-guide="member-birthday-filter" className="flex items-center gap-2 overflow-x-auto whitespace-nowrap bg-white p-2.5 rounded-2xl border border-indigo-100/80 shadow-2xs text-xs [&>*]:shrink-0">
+            <div data-guide="member-birthday-filter" className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-2xl border border-indigo-100/80 shadow-2xs text-xs [&>*]:shrink-0">
               <span className="font-medium text-indigo-950 flex items-center gap-1.5 mr-1 text-[12px] uppercase tracking-wider">
                 <Cake className="w-3.5 h-3.5 text-rose-500" />
                 <span>Milestones:</span>
@@ -1917,10 +1922,13 @@ export const MembersPage: React.FC = () => {
 
               {birthdayFilter !== "all" && (
                 <button
+                  type="button"
                   onClick={() => setBirthdayFilter("all")}
-                  className="text-[12px] text-rose-600 font-medium hover:underline ml-auto flex items-center gap-1 cursor-pointer"
+                  title="Reset milestone filter"
+                  aria-label="Reset milestone filter"
+                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-xs font-medium ml-auto inline-flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" /> Reset Milestone
+                  <X className="w-3.5 h-3.5" /> Clear
                 </button>
               )}
             </div>
@@ -1948,7 +1956,7 @@ export const MembersPage: React.FC = () => {
               aria-label="Member directory"
               tabIndex={0}
               className="overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:-outline-offset-2"
-              style={{ maxHeight: memberListMaxHeight ?? "60vh" }}
+              style={{ maxHeight: memberListMaxHeight ?? "none" }}
             >
               <table className="members-table w-full min-w-[1100px] text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-indigo-50 text-indigo-950 uppercase text-[12px] font-medium tracking-wider border-b border-indigo-100">
@@ -2106,8 +2114,8 @@ export const MembersPage: React.FC = () => {
                       <td className="p-4 text-right">
                         <MemberRowActions name={memberName(m)} canEdit={canEdit}
                           onDetails={() => setSelectedMember(m)} onEdit={() => handleOpenEdit(m)}
-                          onOverview={() => { setAttendanceSummaryInitialTab("overview"); setAttendanceSummaryMember(m); }}
-                          onMilestones={() => { setAttendanceSummaryInitialTab("milestones"); setAttendanceSummaryMember(m); }}
+                          onOverview={() => { setReturnToProfileMember(null); setAttendanceSummaryInitialTab("overview"); setAttendanceSummaryMember(m); }}
+                          onMilestones={() => { setReturnToProfileMember(null); setAttendanceSummaryInitialTab("milestones"); setAttendanceSummaryMember(m); }}
                           onGreeting={() => handleOpenGreeting(m)} onDelete={() => setDeleteConfirmMember(m)} />
                       </td>
                     </tr>
@@ -2360,6 +2368,7 @@ export const MembersPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const target = selectedMember;
+                    setReturnToProfileMember(target);
                     setSelectedMember(null);
                     setAttendanceSummaryInitialTab("overview");
                     setAttendanceSummaryMember(target);
@@ -2634,6 +2643,7 @@ export const MembersPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const target = selectedMember;
+                      setReturnToProfileMember(target);
                       setSelectedMember(null);
                       setAttendanceSummaryInitialTab("overview");
                       setAttendanceSummaryMember(target);
@@ -2647,6 +2657,7 @@ export const MembersPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       const target = selectedMember;
+                      setReturnToProfileMember(target);
                       setSelectedMember(null);
                       setAttendanceSummaryInitialTab("monthly");
                       setAttendanceSummaryMember(target);
@@ -3782,35 +3793,24 @@ export const MembersPage: React.FC = () => {
 
                       {/* Mode 3: Select Existing Household */}
                       {householdMode === "existing" && (
-                        <div className="p-3 bg-white rounded-xl border border-indigo-100 space-y-2 animate-in fade-in duration-150">
-                          <label className="block text-xs font-medium text-indigo-950 mb-1">
-                            Select Registered Household:
-                          </label>
-                          <select data-guide="member-household"
-                            value={formData.household_id}
-                            disabled={!!relativeRegistration}
-                            onChange={(e) => {
-                              const id = e.target.value;
-                              setFormData(prev => {
-                                const previous = households.find(h => h.id === Number(prev.household_id));
-                                const household = households.find(h => h.id === Number(id));
-                                return {
-                                  ...prev, household_id: id,
-                                  address: !prev.address.trim() || prev.address === previous?.address ? household?.address || prev.address : prev.address
-                                };
-                              });
-                              setRegistrationFamilyMembers([]);
-                              setHouseholdRegistrationRole("");
-                            }}
-                            className="w-full bg-[var(--surface-2)] p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo font-medium text-xs text-indigo-950 cursor-pointer"
-                          >
-                            <option value="">-- Choose Existing Household --</option>
-                            {households.map((h) => (
-                              <option key={h.id} value={h.id}> {h.name} ({h.member_count || 0} family members)
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+                        <ExistingHouseholdSelect
+                          households={households}
+                          value={formData.household_id}
+                          disabled={!!relativeRegistration}
+                          onChange={(id) => {
+                            setFormData(prev => {
+                              const previous = households.find(h => h.id === Number(prev.household_id));
+                              const household = households.find(h => h.id === Number(id));
+                              return {
+                                ...prev,
+                                household_id: id,
+                                address: !prev.address.trim() || prev.address === previous?.address ? household?.address || prev.address : prev.address
+                              };
+                            });
+                            setRegistrationFamilyMembers([]);
+                            setHouseholdRegistrationRole("");
+                          }}
+                        />
                       )}
 
                       {((canCreateHousehold && householdMode === "create_new") || householdMode === "existing") && (
@@ -4095,8 +4095,8 @@ export const MembersPage: React.FC = () => {
                               : "text-indigo-950/70 hover:text-indigo-900 hover:bg-indigo-50/60"
                               }`}
                           >
-                            <School className="w-3.5 h-3.5" />
-                            <span><UIGraduationCap aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Currently in College / University</span>
+                            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                            <span>Currently in College / University</span>
                           </button>
                           <button
                             type="button"
@@ -4109,8 +4109,8 @@ export const MembersPage: React.FC = () => {
                               : "text-indigo-950/70 hover:text-indigo-900 hover:bg-indigo-50/60"
                               }`}
                           >
-                            <Briefcase className="w-3.5 h-3.5" />
-                            <span><UIBriefcase aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> College Graduate</span>
+                            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+                            <span>College Graduate</span>
                           </button>
                         </div>
 
@@ -4901,11 +4901,20 @@ export const MembersPage: React.FC = () => {
         member={attendanceSummaryMember}
         isOpen={!!attendanceSummaryMember}
         initialTab={attendanceSummaryInitialTab}
-        onClose={() => setAttendanceSummaryMember(null)}
+        onClose={() => {
+          setAttendanceSummaryMember(null);
+          if (returnToProfileMember) {
+            setSelectedMember(returnToProfileMember);
+            setReturnToProfileMember(null);
+          }
+        }}
         onMemberUpdated={(updated) => {
           setMembers(prev => prev.map(m => m.id === attendanceSummaryMember?.id ? { ...m, ...updated } : m));
           if (selectedMember && selectedMember.id === attendanceSummaryMember?.id) {
             setSelectedMember(prev => prev ? { ...prev, ...updated } : null);
+          }
+          if (returnToProfileMember && returnToProfileMember.id === attendanceSummaryMember?.id) {
+            setReturnToProfileMember(prev => prev ? { ...prev, ...updated } : null);
           }
         }}
       />

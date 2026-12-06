@@ -1,0 +1,66 @@
+[
+  {
+    "start": 0,
+    "end": 5,
+    "text": "Welcome sa DPC Management System. Kasama ng ating church community.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 5.544,
+    "tempo": 1.167157894736842
+  },
+  {
+    "start": 5,
+    "end": 13,
+    "text": "Mula sa dashboard, madaling makita ang impormasyon at ma-access ang members at families, ayon sa inyong role.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 7.056,
+    "tempo": 1
+  },
+  {
+    "start": 13,
+    "end": 23,
+    "text": "I-record ang Sunday attendance gamit ang Batch Roll Call, at kumpirmahin ang actual event attendance sa check-in.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 6.984,
+    "tempo": 1
+  },
+  {
+    "start": 23,
+    "end": 33,
+    "text": "Suportahan ang paglago sa pananampalataya sa Bible Study Groups, Curriculum, at Daily Bible Reading schedule.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 7.032,
+    "tempo": 1
+  },
+  {
+    "start": 33,
+    "end": 43,
+    "text": "Ayusin ang church activities sa Calendar, tingnan ang invitation responses, at subaybayan ang Planned Visits.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 6.936,
+    "tempo": 1
+  },
+  {
+    "start": 43,
+    "end": 51,
+    "text": "Makita ang Saturday Duty at Dishwashing assignments, at manatiling updated sa church announcements.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 6.408,
+    "tempo": 1
+  },
+  {
+    "start": 51,
+    "end": 57,
+    "text": "Kasama rin ang notifications, analytics, account management, at backups para sa authorized users.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 6.936,
+    "tempo": 1.2062608695652173
+  },
+  {
+    "start": 57,
+    "end": 60,
+    "text": "Daet Presbyterian Church.",
+    "voice": "fil-PH-BlessicaNeural",
+    "original_duration": 2.328,
+    "tempo": 1
+  }
+]

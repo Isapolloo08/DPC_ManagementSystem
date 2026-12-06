@@ -8,6 +8,7 @@ import { PurgeYearModal } from "./PurgeYearModal";
 import { RestoreModal } from "./RestoreModal";
 import { BackupModal } from "./BackupModal";
 import { CloudSyncModal } from "../cloud/CloudSyncModal";
+import { StorageUsagePanel } from "./StorageUsagePanel";
 import { useAuth } from "../../context/AuthContext";
 
 interface BackupManagementSectionProps {
@@ -149,6 +150,8 @@ export const BackupManagementSection: React.FC<BackupManagementSectionProps> = (
           <Button data-guide="restore-open" disabled={!isSuperAdmin} onClick={() => setIsRestoreModalOpen(true)} className="w-full"><UploadCloud aria-hidden="true" className="w-4 h-4" /> {isSuperAdmin ? "Choose backup file" : "Restore · administrators only"}</Button>
         </div>
       </div>
+
+      <StorageUsagePanel onBackup={() => handleOpenBackupModal("all")} />
 
       <div className="bg-white border border-indigo-100 rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-4">
         <span className="hidden sm:flex p-2.5 rounded-xl bg-indigo-50 text-indigo shrink-0"><Cloud aria-hidden="true" className="w-5 h-5" /></span>

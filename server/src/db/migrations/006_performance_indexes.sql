@@ -61,7 +61,7 @@ CREATE INDEX IF NOT EXISTS idx_duty_schedules_duty_date ON duty_schedules (duty_
 CREATE INDEX IF NOT EXISTS idx_duty_team_members_composite ON duty_team_members (team_id, member_id);
 
 -- 8. Dishwashing Roster Indexes
-CREATE INDEX IF NOT EXISTS idx_dishwashing_roster_service_date ON dishwashing_roster (service_date);
+CREATE INDEX IF NOT EXISTS idx_dishwashing_roster_duty_date ON dishwashing_roster (duty_date);
 CREATE INDEX IF NOT EXISTS idx_dishwashing_team_members_composite ON dishwashing_team_members (team_id, member_id);
 
 -- 9. Audit Logs Indexes
@@ -71,8 +71,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_target ON audit_logs (target_table, ta
 CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs (user_id, created_at DESC);
 
 -- 10. User Daily Bible Reading Indexes
-CREATE INDEX IF NOT EXISTS idx_bible_reading_user_read_date ON user_bible_reading_progress (user_id, read_date DESC);
-CREATE INDEX IF NOT EXISTS idx_bible_reading_user_chapter ON user_bible_reading_progress (user_id, book_id, chapter);
+CREATE INDEX IF NOT EXISTS idx_bible_reading_user_completed_at ON user_bible_reading_progress (user_id, completed_at DESC);
 
 -- 11. Service Calendar Indexes
 CREATE INDEX IF NOT EXISTS idx_services_date_type ON services (service_date DESC, service_type);

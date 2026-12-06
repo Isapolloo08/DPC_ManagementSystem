@@ -13,7 +13,7 @@ interface Props {
   topics: StudyTopic[];
   stageLabel: string;
   footer: ReactNode;
-  onUpdateProgress: () => void;
+  onRecordAttendance: () => void;
   onClose: () => void;
 }
 
@@ -21,7 +21,7 @@ const memberName = (member: BibleStudyMember) =>
   (member.display_name || member.member_name || `${member.first_name || ''} ${member.last_name || ''}`).trim() || 'Unnamed member';
 const initials = (name: string) => name.trim().split(/\s+/).filter(Boolean).map(word => word[0]).filter((_, index, words) => index === 0 || index === words.length - 1).join('').toUpperCase();
 
-export function GroupDetailsModal({ group, topics, stageLabel, footer, onUpdateProgress, onClose }: Props) {
+export function GroupDetailsModal({ group, topics, stageLabel, footer, onRecordAttendance, onClose }: Props) {
   const [search, setSearch] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [profile, setProfile] = useState<BibleStudyMember | null>(null);
@@ -49,7 +49,7 @@ export function GroupDetailsModal({ group, topics, stageLabel, footer, onUpdateP
             <h3>{book}</h3><p>{chapter}</p>
           </div>
           <div className="group-detail-progress">
-            {group.status === 'active' && <Button size="sm" variant="secondary" data-guide="group-progress" onClick={onUpdateProgress}><BookmarkCheck size={13} />Update Progress</Button>}
+            {group.status === 'active' && <Button size="sm" variant="secondary" data-guide="group-progress" onClick={onRecordAttendance}><BookmarkCheck size={13} />Record Attendance</Button>}
             <div className="group-detail-progress-label"><span>Curriculum completion</span><strong>{percent}%</strong></div>
             <div className="group-detail-progress-bar" role="progressbar" aria-label="Study curriculum completion" aria-valuemin={0} aria-valuemax={total} aria-valuenow={finished} aria-valuetext={`${finished} of ${total} chapters finished`}><span style={{ width: `${percent}%` }} /></div>
             <span className="group-detail-eyebrow">{finished}/{total} chapters finished</span>

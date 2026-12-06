@@ -12,19 +12,23 @@
     "build:client": "npm --prefix client run build",
     "build:server": "npm --prefix server run build",
     "build": "npm run build:client && npm run build:server",
-    "electron:start": "concurrently -k -s \"command-ELECTRON\" -n \"SERVER,CLIENT,ELECTRON\" -c \"blue.bold,green.bold,magenta.bold\" \"npm run dev:server\" \"npm run dev:client\" \"wait-on tcp:3000 && cross-env NODE_ENV=development electron .\"",
+    "electron:start": "npm run build:server && concurrently -k -s \"command-ELECTRON\" -n \"CLIENT,ELECTRON\" -c \"green.bold,magenta.bold\" \"npm run dev:client\" \"wait-on tcp:3000 && cross-env NODE_ENV=development electron .\"",
     "electron:preview": "npm run build && cross-env NODE_ENV=production electron .",
     "electron:build": "npm run build && electron-builder",
     "electron:build:dir": "npm run build && electron-builder --dir",
     "migrate:pg": "npm --prefix server run migrate:pg",
     "seed": "npm --prefix server run seed",
+    "seed:load": "node server/scripts/seed-load-data.cjs",
     "test": "npm --prefix server run test",
     "test:e2e": "playwright test",
+    "test:load:playwright": "node scripts/playwright-load-test.cjs",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20",
     "@sentry/node": "^10.75.1",
     "bcryptjs": "^2.4.3",
     "compression": "^1.8.2",
@@ -68,13 +72,19 @@
     ],
     "extraResources": [
       {
+        "from": "scripts/Import-Database.ps1",
+        "to": "setup/Import-Database.ps1"
+      },
+      {
         "from": "server/.env",
         "to": "server/.env"
       },
       {
         "from": "server/dist",
         "to": "server/dist",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {

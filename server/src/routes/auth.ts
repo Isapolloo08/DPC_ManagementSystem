@@ -289,6 +289,8 @@ router.get("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) return res.status(401).json({ error: "Unauthorized" });
 
+    const accountProfile = await db.get("SELECT profile_details FROM users WHERE id = $1", [req.user.id]);
+
     const ministryRows = await db.all(`
       SELECT m.id, m.name, m.color
       FROM user_ministries um
@@ -306,6 +308,7 @@ router.get("/me", authMiddleware, async (req: AuthRequest, res: Response) => {
     res.json({
       user: {
         ...req.user,
+        profile_details: accountProfile?.profile_details || {},
         ministries: ministryRows,
         member: memberRecord || null
       }
@@ -357,20 +360,29 @@ router.put("/profile", authMiddleware, async (req: AuthRequest, res: Response) =
       }
     }
 
-    // Update users table
+    // Linked member records remain the source for member details. Accounts without
+    // a member keep their optional personal details on the account itself.
+    const linkedMember = await db.get("SELECT id, first_name, last_name FROM members WHERE user_id = $1", [userId]);
+    const profileDetails: Record<string, string> = {};
+    for (const field of ["contact_phone", "birthdate", "gender", "address", "occupation", "hobbies", "school_name", "program_major", "guardian_names", "guardian_phone", "family_details", "facebook_account"]) {
+      if (req.body[field] === undefined) continue;
+      if (typeof req.body[field] !== "string") return res.status(400).json({ error: `${field} must be text` });
+      if (!linkedMember) profileDetails[field] = req.body[field];
+    }
+
     await db.run(`
       UPDATE users
-      SET name = $1, username = $2, email = $3
-      WHERE id = $4
+      SET name = $1, username = $2, email = $3,
+          profile_details = COALESCE(profile_details, '{}'::jsonb) || $4::jsonb
+      WHERE id = $5
     `, [
       name !== undefined && name.trim() ? name.trim() : current.name,
       cleanUsername || null,
       email !== undefined && email.trim() ? email.trim().toLowerCase() : current.email,
+      JSON.stringify(profileDetails),
       userId
     ]);
 
-    // Check if user has a linked member record
-    const linkedMember = await db.get("SELECT id, first_name, last_name FROM members WHERE user_id = $1", [userId]);
     if (linkedMember) {
       const nameParts = (name !== undefined && name.trim() ? name.trim() : current.name).split(" ");
       const firstName = nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : nameParts[0];
@@ -418,7 +430,7 @@ router.put("/profile", authMiddleware, async (req: AuthRequest, res: Response) =
 
     // Fetch updated user
     const updatedUser = await db.get(`
-      SELECT u.id, u.name, u.username, u.email, u.role_id, r.name as role_name
+      SELECT u.id, u.name, u.username, u.email, u.role_id, u.profile_details, r.name as role_name
       FROM users u
       JOIN roles r ON u.role_id = r.id
       WHERE u.id = $1

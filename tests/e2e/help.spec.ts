@@ -301,7 +301,7 @@ test('Bible reading steps open the reader, switch views, scroll to targets, and 
   await expect(page.locator('[data-guide="reading-grid"]')).toHaveAttribute('data-guide-highlight', 'true');
   await expect(guide).toContainText('they do not confirm your personal completion');
   await guide.getByRole('button', { name: /Go to step 5:/ }).click();
-  const calibrate = page.locator('[data-guide="reading-calibrate"]');
+  const calibrate = page.locator('[data-guide="reading-print"]');
   await expect(calibrate).toHaveAttribute('data-guide-highlight', 'true');
   const bounds = (await calibrate.boundingBox())!;
   expect(bounds.y).toBeGreaterThanOrEqual(0);

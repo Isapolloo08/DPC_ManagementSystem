@@ -75,6 +75,16 @@ test("attendance stores exam stage and advances current lesson in one transactio
   assert.deepEqual(result.notifications[0].options, { actorName: "Group facilitator", sessionDate: "2026-09-30" });
 });
 
+for (const role of ['Admin','Pastor']) for (const update of [true,false]) test(`${role} records the session and optionally updates current study progress (${update})`,async()=>{
+  const result=await save({topic_title:'Genesis',chapter:'Chapter 6',progress_stage:'review',notes:'Page 18',update_group_progress:update},{role});
+  assert.equal(result.status,200);
+  assert.equal(result.state.sessions.length,1);
+  assert.deepEqual(result.state.sessions[0],{date:'2026-09-30',book:'Genesis',chapter:'Chapter 6',stage:'review',notes:'Page 18'});
+  assert.equal(result.state.group.curriculum,update?'Genesis':'Romans');
+  assert.equal(result.state.group.current_chapter,update?'Chapter 6':'Chapter 2');
+  assert.equal(result.state.group.progress_notes,update?'Page 18':'Continue at page 12');
+});
+
 test("chapter finished leaves the whole study active", async () => {
   const result = await save({ progress_stage: "chapter_completed" });
   assert.equal(result.status, 200);

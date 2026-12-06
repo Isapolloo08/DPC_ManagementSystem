@@ -91,8 +91,8 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'More group detail actions' })).toBeFocused();
-    await dialog.getByRole('button', { name: 'Update Progress', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Update Study Chapter', exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Record Attendance', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Weekly Roll-Call Attendance', exact: true })).toBeVisible();
     await expect(dialog).toHaveCount(0);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await roster.click();

@@ -1,7 +1,7 @@
 import { Check as UICheck, Highlighter as UIHighlighter, PenLine as UIPenLine, X as UIX } from "lucide-react";
 import React, { useState, useMemo, useEffect } from "react";
 import {
-  Printer, BookOpen, BookmarkCheck, Calendar, Eye, Sliders
+  Printer, BookOpen, BookmarkCheck, Calendar, Eye
 } from "lucide-react";
 import {
   getDpcGuideStructure, TOTAL_BIBLE_CHAPTERS,
@@ -10,7 +10,6 @@ import {
 } from "../../utils/bibleReadingPlan";
 import { useAuth } from "../../context/AuthContext";
 import { ScripturePassageModal } from "../common/ScripturePassageModal";
-import { BibleScheduleAlignmentModal } from "./BibleScheduleAlignmentModal";
 
 interface DpcBibleGridGuideProps {
   year?: number;
@@ -24,7 +23,6 @@ export const DpcBibleGridGuide: React.FC<DpcBibleGridGuideProps> = ({
   const [markStyle, setMarkStyle] = useState<"slash" | "pen" | "fill" | "check">("slash");
   const [activeTestamentTab, setActiveTestamentTab] = useState<"all" | "Old Testament" | "New Testament">("all");
   const [activeReadingChapter, setActiveReadingChapter] = useState<BibleChapterReference | null>(null);
-  const [isAlignmentModalOpen, setIsAlignmentModalOpen] = useState<boolean>(false);
   const [planVersion, setPlanVersion] = useState<number>(0);
 
   useEffect(() => {
@@ -108,14 +106,6 @@ export const DpcBibleGridGuide: React.FC<DpcBibleGridGuideProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsAlignmentModalOpen(true)}
-              className="px-3.5 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-2xl text-xs font-medium shadow-md transition-all flex items-center gap-2 active:scale-95"
-              title="Calibrate schedule to match church reading benchmark"
-            >
-              <Sliders className="w-4 h-4 text-sky-400" /> Calibrate Schedule
-            </button>
             <button
               type="button"
               onClick={handlePrint}
@@ -538,12 +528,6 @@ export const DpcBibleGridGuide: React.FC<DpcBibleGridGuideProps> = ({
         />
       )}
 
-      {/* Church Schedule Alignment Modal */}
-      <BibleScheduleAlignmentModal
-        isOpen={isAlignmentModalOpen}
-        onClose={() => setIsAlignmentModalOpen(false)}
-        year={year}
-      />
 
     </div>
   );

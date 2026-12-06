@@ -402,10 +402,10 @@ export const LoginPage: React.FC = () => {
             <div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 space-y-1.5 shadow-xs animate-fade-slide-up">
               <div className="flex items-center gap-2 font-medium text-xs">
                 <ShieldAlert className="w-4 h-4 text-rose-600" />
-                <span>Administrator recovery required</span>
+                <span>Administrator recovery pending</span>
               </div>
               <p className="text-[12px] leading-relaxed">
-                User accounts exist, but none has the Administrator role. Contact the system owner to restore an Administrator account securely.
+                User accounts exist, but none has administrator access. Restart the Master PC app to automatically create an Admin IT recovery account. The system owner can retrieve its login details from the Master PC's local recovery file. If this message remains, check the server startup error.
               </p>
             </div>
           )}

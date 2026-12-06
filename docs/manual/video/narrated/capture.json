@@ -1,0 +1,102 @@
+{
+  "recordingOffset": 3.303,
+  "shots": [
+    {
+      "id": "members",
+      "start": 0.0013999999985098838,
+      "end": 4.83360000000149,
+      "duration": 8
+    },
+    {
+      "id": "attendance",
+      "start": 8.68479999999702,
+      "end": 15.354,
+      "duration": 7
+    },
+    {
+      "id": "event",
+      "start": 17.0835,
+      "end": 19.47310000000149,
+      "duration": 3
+    },
+    {
+      "id": "groups",
+      "start": 19.564,
+      "end": 21.919,
+      "duration": 4
+    },
+    {
+      "id": "curriculum",
+      "start": 21.99439999999851,
+      "end": 24.34720000000298,
+      "duration": 3
+    },
+    {
+      "id": "reading",
+      "start": 24.427299999997018,
+      "end": 27.18189999999851,
+      "duration": 3
+    },
+    {
+      "id": "calendar",
+      "start": 27.303,
+      "end": 29.81179999999702,
+      "duration": 4
+    },
+    {
+      "id": "invitations",
+      "start": 29.90470000000298,
+      "end": 33.76620000000298,
+      "duration": 3
+    },
+    {
+      "id": "visits",
+      "start": 33.86129999999702,
+      "end": 36.28570000000298,
+      "duration": 3
+    },
+    {
+      "id": "duty",
+      "start": 36.38060000000149,
+      "end": 38.80720000000298,
+      "duration": 3
+    },
+    {
+      "id": "dishwashing",
+      "start": 38.90660000000149,
+      "end": 41.3615,
+      "duration": 2.5
+    },
+    {
+      "id": "announcements",
+      "start": 41.49179999999702,
+      "end": 43.84389999999851,
+      "duration": 2.5
+    },
+    {
+      "id": "notifications",
+      "start": 43.941,
+      "end": 46.28870000000298,
+      "duration": 1.5
+    },
+    {
+      "id": "analytics",
+      "start": 46.36489999999851,
+      "end": 48.738,
+      "duration": 1.5
+    },
+    {
+      "id": "users",
+      "start": 48.84220000000298,
+      "end": 51.22260000000149,
+      "duration": 1.5
+    },
+    {
+      "id": "backups",
+      "start": 51.329,
+      "end": 55.32689999999851,
+      "duration": 1.5
+    }
+  ],
+  "errors": []
+}

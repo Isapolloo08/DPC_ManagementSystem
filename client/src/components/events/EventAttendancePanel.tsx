@@ -1,3 +1,4 @@
+import {ActionMenu, type MenuAction} from '../common/ActionMenu';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {api} from '../../api';
 import {useAuth} from '../../context/AuthContext';
@@ -106,7 +107,12 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
       {batch&&!closed&&<td className="event-attendance-select">{batchScope.some(person=>person.key===p.key)&&<input type="checkbox" aria-label={`Select ${p.name}`} checked={selection.has(p.member_id!)} disabled={busy} onChange={e=>{const checked=e.target.checked;setSelection(previous=>{const next=new Set(previous);if(checked)next.add(p.member_id!);else next.delete(p.member_id!);return next;});}}/>}</td>}
       <th scope="row"><div className="flex items-center gap-3"><span className="event-attendance-avatar">{p.name.split(/\s+/).slice(0,2).map(part=>part[0]).join('')}</span><div><strong>{p.name}</strong><p className="text-xs text-muted font-normal mt-1">{p.kind}</p></div></div></th>
       <td><span className="event-attendance-ministry">{p.ministry}</span></td><td><span className="event-attendance-registration">{p.answer==='yes'?'RSVP confirmed':p.answer==='no'?'RSVP declined':p.answer==='maybe'?'RSVP undecided':p.status==='registered'?'Registered walk-in':'No RSVP'}</span></td><td>{p.household?<span className="event-attendance-household"><Home size={14}/>{p.household} Family</span>:<span className="text-muted italic">{p.kind==='Guest'?'Guest':'Individual'}</span>}</td><td className="event-attendance-checkin-time">{p.status==='attended'&&p.checkedIn?new Date(p.checkedIn).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}):<span className="text-muted">—</span>}</td><td><span className={`event-attendance-status event-attendance-status--${p.status}`}><CheckCircle2 size={12}/>{title(p)}</span>{p.status==='absent'&&!p.confirmed&&<p className="text-xs text-muted mt-2">From RSVP: Cannot attend. No arrival has been recorded.</p>}{p.reason&&<p className="text-xs text-muted mt-2">Reason / notes: {p.reason.replace(/^\[(ABSENT|EXCUSED|RSVP DECLINED)\]\s*/,'')}</p>}</td>
-      <td>{batch?<span className={`event-attendance-target event-attendance-target--${targetFor(p)}`}>{targetFor(p).startsWith('absent')?<UserX size={13}/>:targetFor(p).startsWith('present')?<Check size={13}/>:null}{({'absent':'Will Mark Absent','absent-default':'Will Mark Absent (Default)','present':'Will Mark Present','present-default':'Will Mark Present (Default)','unchanged':p.kind==='Guest'?'Confirm guest individually':p.confirmed||p.closed?'Recorded · Unchanged':'Unchanged'} as Record<string,string>)[targetFor(p)]}</span>:<div className="flex flex-wrap gap-2">{p.status!=='attended'&&<Button size="sm" variant="primary" disabled={!canMark||busy||closed||p.closed} onClick={()=>start(p,'attended')}>Confirm present</Button>}<Button size="sm" disabled={!canMark||busy||closed||p.closed} onClick={()=>start(p,'absent')}>Record absent</Button><Button size="sm" disabled={!canMark||busy||closed||p.closed} onClick={()=>start(p,'excused')}>Record excused</Button>{p.confirmed&&<Button size="sm" disabled={!canMark||busy||closed||p.closed} onClick={()=>start(p,'pending')}>Reset confirmation</Button>}</div>}</td>
+      <td>{batch?<span className={`event-attendance-target event-attendance-target--${targetFor(p)}`}>{targetFor(p).startsWith('absent')?<UserX size={13}/>:targetFor(p).startsWith('present')?<Check size={13}/>:null}{({'absent':'Will Mark Absent','absent-default':'Will Mark Absent (Default)','present':'Will Mark Present','present-default':'Will Mark Present (Default)','unchanged':p.kind==='Guest'?'Confirm guest individually':p.confirmed||p.closed?'Recorded · Unchanged':'Unchanged'} as Record<string,string>)[targetFor(p)]}</span>:<AttendanceActions label={`Attendance actions for ${p.name}`} items={[
+        ...(p.status!=='attended'?[{label:'Confirm present',onClick:()=>start(p,'attended'),disabled:!canMark||busy||closed||p.closed}]:[]),
+        {label:'Record absent',onClick:()=>start(p,'absent'),disabled:!canMark||busy||closed||p.closed},
+        {label:'Record excused',onClick:()=>start(p,'excused'),disabled:!canMark||busy||closed||p.closed},
+        ...(p.confirmed?[{label:'Reset confirmation',onClick:()=>start(p,'pending'),disabled:!canMark||busy||closed||p.closed}]:[]),
+      ]}/>}</td>
     </tr>)}</tbody></table></div>}
     {!loading&&shown.length>0&&<Pagination page={pagination.page} pageSize={pagination.pageSize} total={pagination.total} onPageChange={pagination.setPage} onPageSizeChange={pagination.setPageSize} label="participants"/>}
     </div>
@@ -129,4 +135,8 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
     </Dialog>}
     {walkIn&&<EventRsvpModal eventId={eventId} onClose={()=>setWalkIn(false)} onSaved={()=>void refresh()}/>}
   </section>;
+}
+
+function AttendanceActions({label,items}:{label:string;items:MenuAction[]}) {
+  return items.length >= 3 ? <ActionMenu label={label} items={items}/> : <div className="flex flex-wrap gap-2">{items.map(item=><Button key={item.label} size="sm" disabled={item.disabled} onClick={item.onClick}>{item.label}</Button>)}</div>;
 }

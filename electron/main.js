@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, Menu, protocol, net } = require("electron");
+const { app, BrowserWindow, ipcMain, shell, dialog, Menu, protocol, net, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
@@ -48,6 +48,34 @@ if (!isDev) {
 
 let mainWindow = null;
 let isQuitting = false;
+let backupInProgress = false;
+const {downloadBackup,backupServerUrl} = require("./backupDownload");
+const {createSetupController, validateConnection, connectionUrl} = require("./databaseSetup");
+const {checkDatabase} = require('./databaseCheck');
+const {getDatabaseConnectionOptions} = require('./serverManager');
+let databaseSetup;
+let databaseRestarting = false;
+function requireMainWindow(event) {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error('Database setup is only available from the main application window.');
+  }
+}
+function getDatabaseSetup() {
+  if (!databaseSetup) databaseSetup = createSetupController({
+    directory:app.getPath('userData'), encryption:safeStorage,
+    scriptPath:app.isPackaged ? path.join(process.resourcesPath,'setup','Import-Database.ps1') : path.join(__dirname,'..','scripts','Import-Database.ps1'),
+    bootstrapPath:app.isPackaged ? path.join(process.resourcesPath,'server','dist','db','setup-empty.js') : path.join(__dirname,'..','server','dist','db','setup-empty.js'),
+    nodePath:[path.join(app.getAppPath(),'node_modules'),path.join(__dirname,'..','node_modules'),process.env.NODE_PATH].filter(Boolean).join(path.delimiter),
+    envFiles:!app.isPackaged ? [path.join(__dirname,'..','.env'),path.join(__dirname,'..','server','.env')] : [],
+    isMaster:() => isMasterMode(loadServerConfig().serverIp),
+    chooseFile:async () => {
+      const result = await dialog.showOpenDialog(mainWindow, {title:'Choose PostgreSQL backup', properties:['openFile'], filters:[{name:'PostgreSQL backup',extensions:['sql','backup','dump']}]});
+      return result.canceled ? undefined : result.filePaths[0];
+    },
+    onProgress:stage => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('database:import-progress', stage); }
+  });
+  return databaseSetup;
+}
 let currentServerIp = loadServerConfig().serverIp || "";
 
 // Remove the default Electron menu bar completely (File, Edit, View, Window, Help)
@@ -141,10 +169,8 @@ function applyServerMode(serverIp) {
   if (isMaster) {
     console.log("[Electron] Configuring as Master PC: Starting local backend & creating system tray...");
     
-    // In production packaged builds, start the embedded backend server
-    if (!isDev) {
-      startBackendServer(isDev);
-    }
+    // Electron owns the backend in development and packaged builds so it can restart it.
+    startBackendServer(isDev);
 
     // Configure Windows auto-start on boot / restart for Master PC server
     if (!isDev && app.isPackaged) {
@@ -165,7 +191,7 @@ function applyServerMode(serverIp) {
     createOrUpdateTray({
       iconPath: appIcon,
       onOpenApp: focusOrOpenWindow,
-      onRestartServer: () => restartBackendServer(isDev),
+      onRestartServer: () => restartBackendServer(isDev).catch(error => dialog.showErrorBox('Backend restart failed', error.message)),
       onOpenSettings: () => {
         focusOrOpenWindow();
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -183,9 +209,7 @@ function applyServerMode(serverIp) {
     console.log(`[Electron] Configuring as Client PC (Connecting to remote ${serverIp}): Stopping local backend & removing tray...`);
     
     // In Client PC mode, stop local backend server to save memory
-    if (!isDev) {
-      stopBackendServer();
-    }
+    stopBackendServer().catch(error => console.error('[ServerManager]', error.message));
 
     // Remove Windows auto-start on Client PC
     if (!isDev && app.isPackaged) {
@@ -296,6 +320,15 @@ function createWindow() {
     }
   });
 
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    const message=`${new Date().toISOString()} Renderer terminated: ${details.reason}; exitCode=${details.exitCode}\n`;
+    console.error('[Electron]',message.trim());
+    fs.appendFile(path.join(app.getPath('userData'),'renderer-crashes.log'),message,()=>{});
+    if(!isQuitting&&details.reason!=='clean-exit'&&mainWindow&&!mainWindow.isDestroyed()) {
+      dialog.showMessageBox(mainWindow,{type:'error',title:'Application display stopped',message:'The application display stopped unexpectedly.',detail:'Reload to return to the app. Any unfinished backup may need to be retried.',buttons:['Reload app','Close'],defaultId:0}).then(result=>{if(result.response===0&&mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.reload();else if(result.response===1&&mainWindow&&!mainWindow.isDestroyed())mainWindow.close();}).catch(()=>{});
+    }
+  });
+
   // Handle maximize / unmaximize events to notify renderer
   mainWindow.on("maximize", () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -314,6 +347,11 @@ function createWindow() {
 
     const isMac = process.platform === "darwin";
     const controlKey = isMac ? input.meta : input.control;
+
+    if ((databaseSetup?.busy || databaseRestarting) && ((controlKey && input.key.toLowerCase() === 'r') || input.key === 'F5')) {
+      event.preventDefault();
+      return;
+    }
 
     // Reload: Ctrl+R or F5
     if ((controlKey && input.key.toLowerCase() === "r" && !input.shift) || input.key === "F5") {
@@ -440,12 +478,14 @@ ipcMain.handle("window:close", () => {
 });
 
 ipcMain.handle("window:reload", () => {
+  if (databaseSetup?.busy || databaseRestarting) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.reload();
   }
 });
 
 ipcMain.handle("window:force-reload", () => {
+  if (databaseSetup?.busy || databaseRestarting) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.reloadIgnoringCache();
   }
@@ -462,7 +502,86 @@ ipcMain.handle("dialog:show-message", async (event, options) => {
   return await dialog.showMessageBox(mainWindow, options);
 });
 
+// The desktop backup never enters renderer memory. A cancelled save performs no export.
+ipcMain.handle("backup:save", async (event, input) => {
+  if(!mainWindow||mainWindow.isDestroyed()||event.sender!==mainWindow.webContents||event.senderFrame!==mainWindow.webContents.mainFrame)throw new Error('Backup is only available from the main application window.');
+  if(backupInProgress)throw new Error('A backup is already being saved.');
+  if(databaseSetup?.busy)throw new Error('Wait for database setup to finish.');
+  if(!input||typeof input.token!=='string'||input.token.length>16384||typeof input.password!=='string'||!input.password.trim()||input.password.length>1024)throw new Error('Account authorization is required.');
+  const year=input.year;
+  if(year!=='all'&&(!Number.isInteger(year)||year<1900||year>2100))throw new Error('Invalid backup year.');
+  backupInProgress=true;
+  const controller=new AbortController();
+  const disconnected=()=>controller.abort();
+  event.sender.once('destroyed',disconnected);
+  event.sender.once('render-process-gone',disconnected);
+  const deadline=setTimeout(()=>controller.abort(),20*60*1000);
+  try {
+    const selected=await dialog.showSaveDialog(mainWindow,{title:'Save database backup',defaultPath:`dpc_backup_${year==='all'?'full':year}_${Date.now()}.json`,filters:[{name:'JSON backup',extensions:['json']} ]});
+    if(selected.canceled||!selected.filePath)return {cancelled:true};
+    const result=await downloadBackup({url:backupServerUrl(loadServerConfig().serverIp),token:input.token,password:input.password,year,filePath:selected.filePath,signal:controller.signal});
+    return {cancelled:false,bytes:result.bytes};
+  } catch(error) {
+    return {cancelled:false,error:controller.signal.aborted?'Backup save was interrupted. Please retry.':error.message||'Backup could not be saved.'};
+  } finally {clearTimeout(deadline);event.sender.removeListener('destroyed',disconnected);event.sender.removeListener('render-process-gone',disconnected);backupInProgress=false;}
+});
+
 // Server & Tray Mode IPC Handlers
+ipcMain.handle('database:status', async event => {
+  requireMainWindow(event);
+  const status = {available:process.platform === 'win32', isMaster:isMasterMode(loadServerConfig().serverIp), development:isDev, pendingRestart:getDatabaseSetup().imported, pendingMode:getDatabaseSetup().completedMode, pendingDatabase:getDatabaseSetup().completedDatabase};
+  if (!status.available || !status.isMaster || status.pendingRestart) return status;
+  try {
+    const {connectionString, ssl} = getDatabaseConnectionOptions();
+    const target = new URL(connectionString);
+    const host = target.hostname === '[::1]' ? '::1' : target.hostname;
+    const defaults = ['localhost','127.0.0.1','::1'].includes(host)
+      ? {host, port:Number(target.port || 5432), database:decodeURIComponent(target.pathname.slice(1)), username:decodeURIComponent(target.username)}
+      : undefined;
+    return {...status, defaults, connection:await checkDatabase(connectionString, {ssl})};
+  } catch {
+    return {...status, connection:{state:'unavailable', error:'Saved database settings could not be read. Use Ctrl+D to check the connection.'}};
+  }
+});
+ipcMain.handle('database:check-connection', async (event, input) => {
+  requireMainWindow(event);
+  if (process.platform !== 'win32' || !isMasterMode(loadServerConfig().serverIp)) return {state:'unavailable',error:'Check PostgreSQL on the Windows Master PC.'};
+  try {
+    const connection = validateConnection(input, {requireTrustedBackup:false});
+    return await checkDatabase(connectionUrl(connection), {credentialsOnly:true});
+  } catch (error) { return {state:'unavailable',error:error.message}; }
+});
+ipcMain.handle('database:choose-backup', async event => {
+  requireMainWindow(event);
+  try { return await getDatabaseSetup().choose(); }
+  catch (error) { return {error:error.message}; }
+});
+ipcMain.handle('database:import', async (event, input) => {
+  requireMainWindow(event);
+  if (process.platform !== 'win32') return {error:'Database setup is supported on Windows.'};
+  if (backupInProgress) return {error:'Wait for the backup download to finish.'};
+  try { return await getDatabaseSetup().import(input); }
+  catch (error) { return {error:error.message}; }
+});
+ipcMain.handle('database:create-empty', async (event, input) => {
+  requireMainWindow(event);
+  if (process.platform !== 'win32') return {error:'Database setup is supported on Windows.'};
+  if (backupInProgress) return {error:'Wait for the backup download to finish.'};
+  try { return await getDatabaseSetup().createEmpty(input); }
+  catch (error) { return {error:error.message}; }
+});
+ipcMain.handle('database:restart', async event => {
+  requireMainWindow(event);
+  if (!databaseSetup?.imported || databaseSetup.busy || !isMasterMode(loadServerConfig().serverIp)) return {success:false,error:'Save the database connection on the Master PC first.'};
+  try {
+    databaseRestarting = true;
+    await restartBackendServer(isDev);
+    databaseSetup = undefined;
+    return {success:true};
+  } catch (error) { return {success:false,error:error.message}; }
+  finally { databaseRestarting = false; }
+});
+
 ipcMain.handle("server:get-config", () => {
   const config = loadServerConfig();
   const isMaster = isMasterMode(config.serverIp);
@@ -481,6 +600,7 @@ ipcMain.handle("server:get-config", () => {
 });
 
 ipcMain.handle("server:set-config", async (event, newConfig) => {
+  if (databaseSetup?.busy || databaseSetup?.imported) throw new Error('Finish database setup and restart the app before changing server mode.');
   const serverIp = (newConfig?.serverIp || "").trim();
   saveServerConfig({ serverIp });
   applyServerMode(serverIp);
@@ -510,9 +630,11 @@ ipcMain.handle("server:get-local-ips", () => {
   };
 });
 
-ipcMain.handle("server:restart", () => {
-  restartBackendServer(isDev);
-  return { success: true };
+ipcMain.handle("server:restart", async event => {
+  requireMainWindow(event);
+  if (!isMasterMode(loadServerConfig().serverIp) || databaseSetup?.busy || databaseSetup?.imported) return {success:false,error:'Finish database setup on the Master PC first.'};
+  try { await restartBackendServer(isDev); return {success:true}; }
+  catch (error) { return {success:false,error:error.message}; }
 });
 
 // App Lifecycle
@@ -576,14 +698,32 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", () => {
+let backendShutdownStarted = false;
+let backendShutdownFinished = false;
+app.on("before-quit", event => {
+  if (databaseSetup?.busy || databaseRestarting) {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      dialog.showMessageBox(mainWindow,{type:'info',message:'Database setup is still running.',detail:'Wait for it to finish before closing the app.'});
+    }
+    return;
+  }
   isQuitting = true;
-  stopBackendServer();
-  destroyTray();
+  if (!backendShutdownFinished) {
+    event.preventDefault();
+    if (!backendShutdownStarted) {
+      backendShutdownStarted = true;
+      stopBackendServer().catch(error => console.error('[ServerManager]', error.message)).finally(() => {
+        backendShutdownFinished = true;
+        destroyTray();
+        app.quit();
+      });
+    }
+  }
 });
 
 app.on("will-quit", () => {
   isQuitting = true;
-  stopBackendServer();
   destroyTray();
 });

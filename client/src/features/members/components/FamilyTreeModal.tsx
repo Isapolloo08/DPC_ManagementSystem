@@ -152,10 +152,6 @@ export function FamilyTreeModal({
   const layout = familyTreeLayout(connected, edges);
   const navigation = useFamilyTreeNavigation(canvas, !list && connected.length > 0);
   const { zoom, pan, reset } = navigation;
-  const lastRowY = Math.max(0, ...Array.from(layout.positions.values(), pos=>pos.y));
-  const lastRow = Array.from(layout.positions.values()).filter(pos=>pos.y===lastRowY);
-  const addChildPosition = lastRow.length===1 && layout.width-lastRow[0].x-familyTreeCardSize.width>=220
-    ? {x:lastRow[0].x+familyTreeCardSize.width+28,y:lastRowY} : null;
   const activePerson = people.find((p) => p.id === selected);
   const legacyNames = [
     data?.legacy_suggestions?.father_name,
@@ -294,7 +290,24 @@ export function FamilyTreeModal({
     setRelation(edge.kind === "parent" ? edge.parent_role! : edge.kind);
     setManage(true);
   };
-  const addChildCard = () => <button type="button" disabled={busy} className="family-add-child" onClick={()=>{setManage(true);setEditing(undefined);setRelation('child');setOther('');setName('');}}><span><Plus size={20} aria-hidden="true" /></span><strong>Add Child / Dependent</strong><small>Link to the selected family member</small></button>;
+  const addChildOverlay = () => (
+    <button
+      type="button"
+      disabled={busy}
+      className="family-add-child"
+      onClick={() => {
+        setManage(true);
+        setEditing(undefined);
+        setRelation('child');
+        setOther('');
+        setName('');
+      }}
+    >
+      <span><Plus size={20} aria-hidden="true" /></span>
+      <strong>Add Child / Dependent</strong>
+      <small>Link to the selected family member</small>
+    </button>
+  );
   return (
     <ViewportOverlay className="z-[120] bg-slate-950/70 backdrop-blur-sm p-3 sm:p-5 flex items-center justify-center">
       <div
@@ -468,95 +481,99 @@ export function FamilyTreeModal({
                   </div>
                 ) : (
                   connected.length > 0 && (
-                    <div
-                      ref={canvas}
-                      tabIndex={0}
-                      aria-label="Scrollable family tree"
-                      {...navigation.handlers}
-                      data-panning={navigation.dragging || undefined}
-                      className="family-tree-canvas overflow-auto max-h-[55vh] bg-gray-50 border border-gray-200 rounded-2xl"
-                    >
+                    <div className="family-tree-canvas-wrap relative">
                       <div
-                        style={{
-                          width: layout.width * zoom,
-                          height: layout.height * zoom,
-                          marginInline: "auto",
-                        }}
+                        ref={canvas}
+                        tabIndex={0}
+                        aria-label="Scrollable family tree"
+                        {...navigation.handlers}
+                        data-panning={navigation.dragging || undefined}
+                        className="family-tree-canvas overflow-auto max-h-[68vh] bg-gray-50 border border-gray-200 rounded-2xl"
                       >
                         <div
-                          className="family-tree-stage relative"
                           style={{
-                            width: layout.width,
-                            height: layout.height,
-                            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                            transformOrigin: "top left",
+                            width: layout.width * zoom,
+                            height: layout.height * zoom,
+                            marginInline: "auto",
                           }}
                         >
-                          <svg
-                            aria-hidden="true"
-                            className="absolute inset-0 text-indigo-400 pointer-events-none"
-                            width={layout.width}
-                            height={layout.height}
+                          <div
+                            className="family-tree-stage relative"
+                            style={{
+                              width: layout.width,
+                              height: layout.height,
+                              transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                              transformOrigin: "top left",
+                            }}
                           >
-                            {edges.map((edge) => {
-                              const a = layout.positions.get(
-                                  edge.from_person_id,
-                                ),
-                                b = layout.positions.get(edge.to_person_id);
-                              if (!a || !b) return null;
-                              const spouse = edge.kind === "spouse";
-                              const x1 = a.x + familyTreeCardSize.width / 2,
-                                y1 = a.y + familyTreeCardSize.height,
-                                x2 = b.x + familyTreeCardSize.width / 2,
-                                y2 = b.y + (spouse ? familyTreeCardSize.height : 0);
-                              // Share the couple junction only when both spouses are recorded parents.
-                              const partner = !spouse && edge.kind === 'parent' ? edges.find(e=>e.kind==='spouse' && [e.from_person_id,e.to_person_id].includes(edge.from_person_id) && edges.some(parent=>parent.kind==='parent' && parent.to_person_id===edge.to_person_id && parent.from_person_id===(e.from_person_id===edge.from_person_id?e.to_person_id:e.from_person_id))) : undefined;
-                              const partnerPos = partner ? layout.positions.get(partner.from_person_id===edge.from_person_id?partner.to_person_id:partner.from_person_id) : undefined;
-                              const junctionX = partnerPos && partnerPos.y===a.y ? (x1+partnerPos.x+familyTreeCardSize.width/2)/2 : x1;
+                            <svg
+                              aria-hidden="true"
+                              className="absolute inset-0 text-indigo-400 pointer-events-none"
+                              width={layout.width}
+                              height={layout.height}
+                            >
+                              {edges.map((edge) => {
+                                const a = layout.positions.get(
+                                    edge.from_person_id,
+                                  ),
+                                  b = layout.positions.get(edge.to_person_id);
+                                if (!a || !b) return null;
+                                const spouse = edge.kind === "spouse";
+                                const x1 = a.x + familyTreeCardSize.width / 2,
+                                  y1 = a.y + familyTreeCardSize.height,
+                                  x2 = b.x + familyTreeCardSize.width / 2,
+                                  y2 = b.y + (spouse ? familyTreeCardSize.height : 0);
+                                // Share the couple junction only when both spouses are recorded parents.
+                                const partner = !spouse && edge.kind === 'parent' ? edges.find(e=>e.kind==='spouse' && [e.from_person_id,e.to_person_id].includes(edge.from_person_id) && edges.some(parent=>parent.kind==='parent' && parent.to_person_id===edge.to_person_id && parent.from_person_id===(e.from_person_id===edge.from_person_id?e.to_person_id:e.from_person_id))) : undefined;
+                                const partnerPos = partner ? layout.positions.get(partner.from_person_id===edge.from_person_id?partner.to_person_id:partner.from_person_id) : undefined;
+                                const junctionX = partnerPos && partnerPos.y===a.y ? (x1+partnerPos.x+familyTreeCardSize.width/2)/2 : x1;
+                                return (
+                                  <g key={edge.id} className="family-connection">
+                                  <path
+                                    d={
+                                      spouse
+                                        ? `M ${x1} ${y1} V ${y1+40} H ${x2} V ${y2}`
+                                        : `M ${junctionX} ${partnerPos && partnerPos.y===a.y ? y1+40 : y1} V ${y1+64} H ${x2} V ${y2}`
+                                    }
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeDasharray={
+                                      edge.kind === "guardian" ? "6 4" : undefined
+                                    }
+                                  />
+                                  {spouse && <g transform={`translate(${(x1+x2)/2},${y1+40})`}><circle r="13" className="family-couple-junction" /><Heart x="-6" y="-6" width="12" height="12" fill="currentColor" strokeWidth="0" /></g>}
+                                  </g>
+                                );
+                              })}
+                            </svg>
+                            {connected.map((person) => {
+                              const pos = layout.positions.get(person.id)!;
                               return (
-                                <g key={edge.id} className="family-connection">
-                                <path
-                                  d={
-                                    spouse
-                                      ? `M ${x1} ${y1} V ${y1+40} H ${x2} V ${y2}`
-                                      : `M ${junctionX} ${partnerPos && partnerPos.y===a.y ? y1+40 : y1} V ${y1+64} H ${x2} V ${y2}`
-                                  }
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeDasharray={
-                                    edge.kind === "guardian" ? "6 4" : undefined
-                                  }
-                                />
-                                {spouse && <g transform={`translate(${(x1+x2)/2},${y1+40})`}><circle r="13" className="family-couple-junction" /><Heart x="-6" y="-6" width="12" height="12" fill="currentColor" strokeWidth="0" /></g>}
-                                </g>
+                                <div
+                                  key={person.id}
+                                  className="family-tree-node absolute"
+                                  style={{
+                                    left: pos.x,
+                                    top: pos.y,
+                                    width: familyTreeCardSize.width,
+                                    height: familyTreeCardSize.height,
+                                  }}
+                                >
+                                  {personCard(person)}
+                                </div>
                               );
                             })}
-                          </svg>
-                          {connected.map((person) => {
-                            const pos = layout.positions.get(person.id)!;
-                            return (
-                              <div
-                                key={person.id}
-                                className="family-tree-node absolute"
-                                style={{
-                                  left: pos.x,
-                                  top: pos.y,
-                                  width: familyTreeCardSize.width,
-                                  height: familyTreeCardSize.height,
-                                }}
-                              >
-                                {personCard(person)}
-                              </div>
-                            );
-                          })}
-                          {addChildPosition && <div className="family-add-node absolute" style={{left:addChildPosition.x,top:addChildPosition.y,width:190,height:familyTreeCardSize.height}}>{addChildCard()}</div>}
+                          </div>
                         </div>
                       </div>
+                      {people.length > 0 && addChildOverlay()}
                     </div>
                   )
                 )}
-                {!list && people.length>0 && !addChildPosition && addChildCard()}
+                {!list && people.length > 0 && connected.length === 0 && (
+                  <div className="flex justify-center pt-1">{addChildOverlay()}</div>
+                )}
                 {(list || manage) && edges.length > 0 && (
                   <ul
                     className="space-y-2 text-xs"

@@ -1,3 +1,4 @@
+import {saveBackupExport} from './services/backupDownload';
 import type { InvitationOverview, InvitationLink } from "./services/eventInvitations";
 import type {VisitSyncState,VisitPreview,VisitPullResult} from './services/plannedVisitSync';
 import type {InvitationSyncState,SubmissionPreview,PullOutcome,EventVerification} from './services/invitationSync';
@@ -15,7 +16,7 @@ import {
   DutyTeam, DutyTeamMember, SaturdayDutyScheduleResponse, DishwashingDutyItem, DishwashingCyclePayload, DishwashingResponse,
   DishwashingTeam, SundayDutyScheduleResponse,
   UpdateProfilePayload, ChangePasswordPayload, UserActivityStats,
-  BackupYearStats, BackupSummaryResponse, BackupYearDetailsResponse, BackupPreviewResponse, BackupExportPayload,
+  BackupYearStats, BackupStorageResponse, BackupSummaryResponse, BackupYearDetailsResponse, BackupPreviewResponse,
   BibleReadingProgressResponse, BibleReadingToggleResponse, BibleReadingStatsResponse,
   CloudSyncStatusResponse, CloudSyncResult,
   BaptismCandidatesResponse, QualifiedBaptismCandidate,
@@ -1022,13 +1023,14 @@ export const api = {
     }),
 
   // Backup, Restore & Data Management
+  getBackupStorage: () => request<BackupStorageResponse>("/backup/storage"),
+  setBackupStorageBudget: (budgetBytes: number | null) => request<{ success: boolean }>("/backup/storage-budget", { method: "PUT", body: JSON.stringify({ budgetBytes }) }),
   getBackupSummary: () => request<BackupSummaryResponse>("/backup/summary"),
   getBackupYearDetails: (year: number) => request<BackupYearDetailsResponse>(`/backup/year-details/${year}`),
-  exportBackup: (year?: number | "all", password?: string) =>
-    request<BackupExportPayload>("/backup/export", {
-      method: "POST",
-      body: JSON.stringify({ year: year || "all", password: password || "" })
-    }),
+  exportBackup: (year:number|"all"="all",password="") => withOperation("Preparing and saving backup...",()=>{
+    if(isGuideSandbox())throw new Error('Backup export is unavailable in practice mode.');
+    return saveBackupExport(getApiBase(),year,password);
+  }),
   previewBackup: (data: any) =>
     request<BackupPreviewResponse>("/backup/preview", {
       method: "POST",

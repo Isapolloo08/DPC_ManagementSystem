@@ -3,12 +3,17 @@ import fs from "fs";
 import path from "path";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
+import {recoverAdministrator} from '../services/adminRecovery';
 import { syncRecordedHouseholdChildren } from "../utils/householdTree";
 
+const workspaceRoot = path.resolve(__dirname, "../../..");
 const envCandidates = [
   (process as any).resourcesPath ? path.resolve((process as any).resourcesPath, ".env") : null,
   (process as any).resourcesPath ? path.resolve((process as any).resourcesPath, "server", ".env") : null,
   path.resolve(path.dirname(process.execPath), ".env"),
+  path.resolve(workspaceRoot, ".env.local"),
+  path.resolve(workspaceRoot, ".env"),
+  path.resolve(process.cwd(), ".env.local"),
   path.resolve(process.cwd(), ".env"),
   path.resolve(process.cwd(), "server", ".env"),
   path.resolve(__dirname, "../.env"),
@@ -16,10 +21,13 @@ const envCandidates = [
   path.resolve(__dirname, "../../server/.env")
 ].filter(Boolean) as string[];
 
+const loadedEnvPaths = new Set<string>();
 for (const envPath of envCandidates) {
-  if (fs.existsSync(envPath)) {
-    dotenv.config({ path: envPath });
-    break;
+  const normalized = path.normalize(envPath);
+  if (loadedEnvPaths.has(normalized)) continue;
+  if (fs.existsSync(normalized)) {
+    dotenv.config({ path: normalized });
+    loadedEnvPaths.add(normalized);
   }
 }
 
@@ -32,19 +40,34 @@ export function cleanDbConnectionString(raw?: string): string {
   return url || "postgres://postgres:admin123@localhost:5432/chms_db";
 }
 
+export function getDirectDbConnectionString(): string {
+  return cleanDbConnectionString(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
+}
+
+export function isRemotePostgres(url: string): boolean {
+  return (
+    url.includes("neon.tech") ||
+    url.includes("supabase") ||
+    url.includes("render") ||
+    url.includes("sslmode=require") ||
+    process.env.DB_SSL === "true"
+  );
+}
+
 const connectionString = cleanDbConnectionString(process.env.DATABASE_URL);
-const isSupabaseOrRemote = connectionString.includes("supabase") || connectionString.includes("render") || connectionString.includes("sslmode=require") || process.env.DB_SSL === "true";
+const isRemote = isRemotePostgres(connectionString);
 
 /**
- * Shared PostgreSQL connection pool (Single instance across all requests)
- * Configured with max 15, idleTimeoutMillis 30000, connectionTimeoutMillis 5000
+ * Shared PostgreSQL connection pool (Single instance across all requests).
+ * Uses pooled DATABASE_URL for application queries and a 15s connect timeout
+ * on remote/Neon endpoints to accommodate scale-to-zero cold starts.
  */
 export const pool = new Pool({
   connectionString,
   max: 15,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-  ssl: isSupabaseOrRemote ? { rejectUnauthorized: false } : undefined
+  connectionTimeoutMillis: isRemote ? 15000 : 5000,
+  ssl: isRemote ? { rejectUnauthorized: false } : undefined
 });
 
 // Handle unexpected idle client errors
@@ -221,10 +244,11 @@ export function getMigrationFilePath(filename: string): string | null {
 /**
  * Initialize PostgreSQL Schema & Base Seed data
  */
-export async function initSchema() {
+export async function initSchema(options: { emptyInstallation?: boolean; strict?: boolean } = {}) {
   try {
     const initSqlPath = getMigrationFilePath("001_init_postgres.sql");
     const seedSqlPath = getMigrationFilePath("002_seed_postgres.sql");
+    if (options.strict && (!initSqlPath || !seedSqlPath)) throw new Error('Required database schema files are missing.');
 
     // 1. Ensure all 19 system tables exist
     if (initSqlPath) {
@@ -253,6 +277,13 @@ export async function initSchema() {
       `);
     }
 
+    // Remember this installation's choice so later startups do not add sample accounts or schedules.
+    if (options.emptyInstallation) {
+      await db.run("INSERT INTO system_settings (key,value,category) VALUES ('installation_profile','empty','system') ON CONFLICT (key) DO NOTHING");
+    }
+    const profile = await db.get<{value:string}>("SELECT value FROM system_settings WHERE key='installation_profile'");
+    const emptyInstallation = profile?.value === 'empty';
+
     // Cleanly drop deprecated prayer_requests and deprecated columns from bible_study_topics in existing databases
     try {
       await sql.unsafe(`
@@ -268,13 +299,14 @@ export async function initSchema() {
         DROP COLUMN IF EXISTS assigned_group_id,
         DROP COLUMN IF EXISTS assigned_ministry_id;
       `);
-    } catch { }
+    } catch (error) { if (options.strict) throw error; }
 
     // 2. Ensure username and temp_password columns exist
     try {
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(100) UNIQUE`;
       await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS temp_password VARCHAR(255)`;
-    } catch { }
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_details JSONB NOT NULL DEFAULT '{}'::jsonb`;
+    } catch (error) { if (options.strict) throw error; }
 
     // 3. Ensure all 6 roles exist (Admin, Pastor, Coordinator, Leader, Volunteer, Member)
     try {
@@ -306,9 +338,9 @@ export async function initSchema() {
 
       // Ensure at least one Super Admin account exists
       const superAdminRole = await db.get("SELECT id FROM roles WHERE name = 'Admin'");
-      if (superAdminRole) {
-        const existingAdmin = await db.get("SELECT id FROM users WHERE role_id = $1", [superAdminRole.id]);
-        if (!existingAdmin) {
+      if (superAdminRole && !emptyInstallation) {
+        const existingUser = await db.get("SELECT id FROM users LIMIT 1");
+        if (!existingUser) {
           const passHash = bcrypt.hashSync("admin123", 10);
           await db.run(
             `INSERT INTO users (name, username, email, password_hash, temp_password, role_id)
@@ -319,6 +351,7 @@ export async function initSchema() {
         }
       }
     } catch (e: any) {
+      if (options.strict) throw e;
       console.warn("Role/Admin seed note:", e.message);
     }
 
@@ -356,7 +389,7 @@ export async function initSchema() {
         ADD COLUMN IF NOT EXISTS baptism_date DATE,
         ADD COLUMN IF NOT EXISTS baptism_notes TEXT;
       `;
-    } catch { }
+    } catch (error) { if (options.strict) throw error; }
 
     // 4. Ensure 7 core ministries exist
     try {
@@ -371,7 +404,7 @@ export async function initSchema() {
           ('Old Adult', 56, 120, 'Ages 56+: Golden years fellowship, prayer warriors & legacy mentorship', '#8D5B4C')
         ON CONFLICT (name) DO NOTHING;
       `;
-    } catch { }
+    } catch (error) { if (options.strict) throw error; }
 
     // 5. Ensure default system lookups & settings if baseline seed exists
     const lookupCount = await db.get<{ count: string | number }>("SELECT COUNT(*) as count FROM system_lookups");
@@ -420,6 +453,7 @@ export async function initSchema() {
         CREATE INDEX IF NOT EXISTS idx_duty_schedules_date ON duty_schedules(duty_date);
       `);
     } catch (e: any) {
+      if (options.strict) throw e;
       console.warn("Duty table check note:", e.message);
     }
 
@@ -511,7 +545,7 @@ export async function initSchema() {
       // Seed default dishwashing rotating teams from existing BS groups and ministries if empty
       try {
         const teamCount = await sql`SELECT COUNT(*) as count FROM dishwashing_teams`;
-        if (Number(teamCount[0]?.count || 0) === 0) {
+        if (!emptyInstallation && Number(teamCount[0]?.count || 0) === 0) {
           const bsGroups = await sql`SELECT id, name, leader_name, ministry_id FROM bible_study_groups ORDER BY id ASC LIMIT 6`;
           let seq = 1;
           for (const g of bsGroups) {
@@ -531,6 +565,7 @@ export async function initSchema() {
           }
         }
       } catch (seedErr: any) {
+        if (options.strict) throw seedErr;
         console.warn("Dishwashing seeding note:", seedErr.message);
       }
 
@@ -546,7 +581,7 @@ export async function initSchema() {
           ADD COLUMN IF NOT EXISTS rescheduled_time VARCHAR(100),
           ADD COLUMN IF NOT EXISTS reschedule_reason TEXT;
         `);
-      } catch { }
+      } catch (error) { if (options.strict) throw error; }
 
       // 9. Ensure Daily Bible Reading Plan user progress tracking table exists
       try {
@@ -565,6 +600,7 @@ export async function initSchema() {
           CREATE INDEX IF NOT EXISTS idx_bible_reading_completed_at ON user_bible_reading_progress(completed_at);
         `);
       } catch (brErr: any) {
+        if (options.strict) throw brErr;
         console.warn("Bible reading table init note:", brErr.message);
       }
 
@@ -592,7 +628,7 @@ export async function initSchema() {
         `);
 
         const sundayEventsCount = await db.get<{ count: string | number }>("SELECT COUNT(*) as count FROM recurring_sunday_events");
-        if (Number(sundayEventsCount?.count || 0) === 0) {
+        if (!emptyInstallation && Number(sundayEventsCount?.count || 0) === 0) {
           console.log("🌱 Seeding default Annual Sunday Church Events Cycle...");
           await sql`
             INSERT INTO recurring_sunday_events (title, theme_tagline, description, month, week_pattern, target_ministry_name, color, icon, program_highlights, liturgical_notes) VALUES
@@ -651,9 +687,11 @@ export async function initSchema() {
           CREATE INDEX IF NOT EXISTS idx_bs_sess_date ON bible_study_sessions(session_date);
         `);
         } catch (bsAttErr: any) {
+          if (options.strict) throw bsAttErr;
           console.warn("Bible study attendance table init note:", bsAttErr.message);
         }
       } catch (e: any) {
+        if (options.strict) throw e;
         console.warn("Table check note:", e.message);
       }
 
@@ -676,6 +714,7 @@ export async function initSchema() {
         CREATE INDEX IF NOT EXISTS idx_events_start_time ON events(start_time);
       `);
       } catch (idxErr: any) {
+        if (options.strict) throw idxErr;
         console.warn("Index check note:", idxErr.message);
       }
 
@@ -744,6 +783,7 @@ export async function initSchema() {
           `);
         }
       } catch (attLogErr: any) {
+        if (options.strict) throw attLogErr;
         console.warn("Attendance log view init note:", attLogErr.message);
       }
 
@@ -773,6 +813,7 @@ export async function initSchema() {
           `);
         }
       } catch (srvErr: any) {
+        if (options.strict) throw srvErr;
         console.warn("Services migration note:", srvErr.message);
       }
 
@@ -785,6 +826,7 @@ export async function initSchema() {
           console.log("⚡ Applied performance composite indexes (Migration 006).");
         }
       } catch (perfErr: any) {
+        if (options.strict) throw perfErr;
         console.warn("Performance indexes note:", perfErr.message);
       }
 
@@ -799,6 +841,7 @@ export async function initSchema() {
           console.warn("Notification migration note: 007_notifications.sql was not found.");
         }
       } catch (notificationErr: any) {
+        if (options.strict) throw notificationErr;
         console.warn("Notification migration note:", notificationErr.message);
       }
 
@@ -813,6 +856,7 @@ export async function initSchema() {
           console.warn("Transitions migration note: 008_group_transitions.sql was not found.");
         }
       } catch (transitionsErr: any) {
+        if (options.strict) throw transitionsErr;
         console.warn("Transitions migration note:", transitionsErr.message);
       }
 
@@ -825,6 +869,7 @@ export async function initSchema() {
           console.log("🛡️ Applied IT Admin role schema (Migration 009).");
         }
       } catch (itAdminErr: any) {
+        if (options.strict) throw itAdminErr;
         console.warn("IT Admin role migration note:", itAdminErr.message);
       }
 
@@ -837,6 +882,7 @@ export async function initSchema() {
           console.log("📧 Applied optional user email schema (Migration 010).");
         }
       } catch (emailOptErr: any) {
+        if (options.strict) throw emailOptErr;
         console.warn("Email optional migration note:", emailOptErr.message);
       }
 
@@ -849,6 +895,7 @@ export async function initSchema() {
           console.log("🛡️ Applied role renaming (Migration 011): Admin (Super) & Pastor.");
         }
       } catch (mig11Err: any) {
+        if (options.strict) throw mig11Err;
         console.warn("Role rename migration note:", mig11Err.message);
       }
 
@@ -861,6 +908,7 @@ export async function initSchema() {
           console.log("🔔 Applied notification role routing to Pastor & Admin (Migration 012).");
         }
       } catch (mig12Err: any) {
+        if (options.strict) throw mig12Err;
         console.warn("Notification rules update migration note:", mig12Err.message);
       }
 
@@ -873,6 +921,7 @@ export async function initSchema() {
           console.log("📦 Applied group lifecycle & archiving schema (Migration 013).");
         }
       } catch (mig13Err: any) {
+        if (options.strict) throw mig13Err;
         console.warn("Group lifecycle migration note:", mig13Err.message);
       }
       const visitsMigration = getMigrationFilePath("014_planned_visits.sql");
@@ -921,6 +970,10 @@ export async function initSchema() {
       if(!scopedAttendancePath) throw new Error('Missing event attendance ministry sessions migration 028');
       await sql.unsafe(fs.readFileSync(scopedAttendancePath,'utf-8'));
       await db.transaction(client => syncRecordedHouseholdChildren(client));
+      if (!options.emptyInstallation) {
+        const recovery = await recoverAdministrator(pool, process.env.DPC_RECOVERY_DIRECTORY || path.resolve(process.cwd(), '.recovery'));
+        if (recovery) console.log(`Admin IT recovery account created. Local credentials: ${recovery.file}`);
+      }
     } catch (err: any) {
       console.error("⚠️ PostgreSQL auto-init error:", {
         message: err?.message,

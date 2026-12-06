@@ -1,5 +1,8 @@
 import { Router, Request, Response } from "express";
 import bcrypt from "bcryptjs";
+import {createReadStream} from "node:fs";
+import {pipeline} from "node:stream/promises";
+import {prepareBackupFile} from "../services/backupExport";
 import { db, sql } from "../db/schema";
 import { restoreFamilyGraph } from '../utils/familyBackup';
 import { restoreInvitationSync,restorePlannedVisitSync } from '../utils/invitationSyncBackup';
@@ -10,6 +13,43 @@ const router = Router();
 
 // Require authenticated user with Super Admin (Admin) role
 router.use(authMiddleware, requireRoles("Admin"));
+
+// Physical database storage is distinct from the HTTP body/import limit.
+router.get("/storage", async (_req: Request, res: Response) => {
+  try {
+    const [size, budget] = await Promise.all([
+      db.get<{ bytes: string }>("SELECT pg_database_size(current_database())::text AS bytes"),
+      db.get<{ value: string }>("SELECT value FROM system_settings WHERE key = 'backup_storage_budget_bytes'")
+    ]);
+    const databaseBytes = Number(size?.bytes);
+    if (!Number.isSafeInteger(databaseBytes) || databaseBytes < 0) throw new Error("Storage measurement unavailable");
+    const configured = Number(budget?.value);
+    const budgetBytes = Number.isSafeInteger(configured) && configured > 0 ? configured : null;
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ databaseBytes, budgetBytes, updatedAt: new Date().toISOString() });
+  } catch (error) {
+    console.error("Storage measurement failed:", error);
+    res.status(503).json({ error: "Unable to measure database storage. Try refreshing." });
+  }
+});
+
+router.put("/storage-budget", async (req: Request, res: Response) => {
+  const bytes = req.body?.budgetBytes;
+  if (bytes !== null && (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes < 1024 * 1024 || bytes > 100 * 1024 ** 4)) {
+    res.status(400).json({ error: "Set a reminder between 1 MB and 100 TB, or clear it." });
+    return;
+  }
+  try {
+    if (bytes === null) await db.run("DELETE FROM system_settings WHERE key = 'backup_storage_budget_bytes'");
+    else await db.run(`INSERT INTO system_settings (key, value, category) VALUES ('backup_storage_budget_bytes', $1, 'maintenance')
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`, [String(bytes)]);
+    emitRealtimeEvent("settings:changed", { section: "backup-storage" });
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Storage reminder update failed:", error);
+    res.status(500).json({ error: "Unable to save storage reminder." });
+  }
+});
 
 /**
  * Helper to verify current user's password
@@ -274,195 +314,32 @@ router.get("/year-details/:year", async (req: Request, res: Response) => {
  * Exports full database or specific year snapshot as JSON with password verification
  */
 router.post("/export", async (req: AuthRequest, res: Response) => {
+  const controller=new AbortController();
+  const disconnected=()=>{if(!res.writableFinished)controller.abort(new Error('Backup download disconnected.'));};
+  res.on('close',disconnected);
+  const deadline=setTimeout(()=>controller.abort(new Error('Backup export exceeded the 20-minute limit.')),20*60*1000);
+  let prepared:Awaited<ReturnType<typeof prepareBackupFile>>|undefined;
   try {
-    const { year, password } = req.body;
-    const userId = req.user?.id;
-
-    if (!userId) {
-      return res.status(401).json({ error: "Authentication required" });
-    }
-
-    // Verify user password
-    const isPasswordValid = await verifyUserPassword(userId, password);
-    if (!isPasswordValid) {
-      return res.status(400).json({ error: "Incorrect account password. Authorization failed." });
-    }
-
-    const isYearSpecific = year && year !== "all" && !isNaN(Number(year));
-    const targetYear = isYearSpecific ? Number(year) : null;
-
-    const tables: Record<string, any[]> = {};
-
-    if (!targetYear) {
-      await sql.begin(async tx => {
-        await tx.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-        const read = (query: string) => tx.unsafe(query);
-        // FULL DATABASE BACKUP (No prayer_requests)
-        const [
-          roles,
-          ministries,
-          system_lookups,
-          system_settings,
-          users,
-          user_ministries,
-          households,
-          members,
-          events,
-          event_registrations,
-          attendance,
-          announcements,
-          bible_study_topics,
-          bible_study_groups,
-          bible_study_members,
-          duty_teams,
-          duty_team_members,
-          duty_schedules,
-          dishwashing_roster,
-          audit_logs
-        ] = await Promise.all([
-          read("SELECT * FROM roles ORDER BY id ASC"),
-          read("SELECT * FROM ministries ORDER BY id ASC"),
-          read("SELECT * FROM system_lookups ORDER BY id ASC"),
-          read("SELECT * FROM system_settings ORDER BY key ASC"),
-          read("SELECT id, name, username, email, password_hash, role_id, created_at FROM users ORDER BY id ASC"),
-          read("SELECT * FROM user_ministries ORDER BY id ASC"),
-          read("SELECT * FROM households ORDER BY id ASC"),
-          read("SELECT * FROM members ORDER BY id ASC"),
-          read("SELECT * FROM events ORDER BY id ASC"),
-          read("SELECT * FROM event_registrations ORDER BY id ASC"),
-          read("SELECT * FROM attendance ORDER BY id ASC"),
-          read("SELECT * FROM announcements ORDER BY id ASC"),
-          read("SELECT * FROM bible_study_topics ORDER BY id ASC"),
-          read("SELECT * FROM bible_study_groups ORDER BY id ASC"),
-          read("SELECT * FROM bible_study_members ORDER BY id ASC"),
-          read("SELECT * FROM duty_teams ORDER BY id ASC"),
-          read("SELECT * FROM duty_team_members ORDER BY id ASC"),
-          read("SELECT * FROM duty_schedules ORDER BY id ASC"),
-          read("SELECT * FROM dishwashing_roster ORDER BY id ASC"),
-          read("SELECT * FROM audit_logs ORDER BY id ASC LIMIT 5000")
-        ]);
-
-        tables.roles = roles;
-        tables.ministries = ministries;
-        tables.system_lookups = system_lookups;
-        tables.system_settings = system_settings;
-        tables.users = users;
-        tables.user_ministries = user_ministries;
-        tables.households = households;
-        tables.members = members;
-        const [familyPeople,familyRelationships] = await Promise.all([
-          read('SELECT * FROM family_people ORDER BY id'),read('SELECT * FROM family_relationships ORDER BY id')
-        ]);
-        tables.family_people = familyPeople;
-        tables.family_relationships = familyRelationships;
-        tables.event_invitation_links = await read('SELECT * FROM event_invitation_links ORDER BY id');
-        tables.event_invitation_responses = await read('SELECT * FROM event_invitation_responses ORDER BY id');
-        tables.event_guest_attendance = await read('SELECT * FROM event_guest_attendance ORDER BY response_id');
-        tables.event_attendance_ministry_sessions = await read('SELECT * FROM event_attendance_ministry_sessions ORDER BY event_id,ministry_id');
-        tables.event_attendance_sessions = await read('SELECT * FROM event_attendance_sessions ORDER BY event_id');
-        tables.invitation_sync_node = await read('SELECT id,identity,source_enabled,source_id,source_url FROM invitation_sync_node');
-        tables.invitation_sync_receipts = await read('SELECT * FROM invitation_sync_receipts ORDER BY submission,revision');
-        tables.planned_visits=await read('SELECT * FROM planned_visits ORDER BY id');
-        tables.visit_sync_receipts=await read('SELECT * FROM visit_sync_receipts ORDER BY submission,revision');
-        tables.events = events;
-        tables.recurring_sunday_events = await read('SELECT * FROM recurring_sunday_events ORDER BY id');
-        tables.recurring_event_ministries = await read('SELECT * FROM recurring_event_ministries ORDER BY recurring_event_id, ministry_id');
-        tables.event_ministries = await read('SELECT * FROM event_ministries ORDER BY event_id, ministry_id');
-        tables.event_registrations = event_registrations;
-        tables.attendance = attendance;
-        tables.announcements = announcements;
-        tables.bible_study_topics = bible_study_topics;
-        tables.bible_study_groups = bible_study_groups;
-        tables.bible_study_members = bible_study_members;
-        tables.duty_teams = duty_teams;
-        tables.duty_team_members = duty_team_members;
-        tables.duty_schedules = duty_schedules;
-        tables.dishwashing_roster = dishwashing_roster;
-        tables.audit_logs = audit_logs;
-      });
-    } else {
-      // YEAR SPECIFIC BACKUP
-      const [
-        events,
-        event_registrations,
-        attendance,
-        duty_schedules,
-        dishwashing_roster,
-        announcements,
-        members_in_year
-      ] = await Promise.all([
-        db.all("SELECT * FROM events WHERE EXTRACT(YEAR FROM start_time) = $1 ORDER BY id ASC", [targetYear]),
-        db.all(`
-          SELECT er.* FROM event_registrations er
-          JOIN events e ON er.event_id = e.id
-          WHERE EXTRACT(YEAR FROM e.start_time) = $1
-          ORDER BY er.id ASC
-        `, [targetYear]),
-        db.all("SELECT * FROM attendance WHERE EXTRACT(YEAR FROM checked_in_at) = $1 ORDER BY id ASC", [targetYear]),
-        db.all("SELECT * FROM duty_schedules WHERE EXTRACT(YEAR FROM duty_date) = $1 ORDER BY id ASC", [targetYear]),
-        db.all("SELECT * FROM dishwashing_roster WHERE EXTRACT(YEAR FROM duty_date) = $1 ORDER BY id ASC", [targetYear]),
-        db.all("SELECT * FROM announcements WHERE EXTRACT(YEAR FROM created_at) = $1 ORDER BY id ASC", [targetYear]),
-        db.all("SELECT * FROM members WHERE EXTRACT(YEAR FROM created_at) = $1 ORDER BY id ASC", [targetYear])
-      ]);
-
-      tables.events = events;
-      tables.event_invitation_links = await db.all('SELECT i.* FROM event_invitation_links i JOIN events e ON e.id=i.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1 ORDER BY i.id', [targetYear]);
-      tables.event_attendance_ministry_sessions = await db.all('SELECT a.* FROM event_attendance_ministry_sessions a JOIN events e ON e.id=a.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1',[targetYear]);
-      tables.event_attendance_sessions = await db.all('SELECT a.* FROM event_attendance_sessions a JOIN events e ON e.id=a.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1',[targetYear]);
-      tables.event_guest_attendance = await db.all('SELECT a.* FROM event_guest_attendance a JOIN event_invitation_responses r ON r.id=a.response_id JOIN events e ON e.id=r.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1', [targetYear]);
-      tables.event_invitation_responses = await db.all('SELECT r.* FROM event_invitation_responses r JOIN event_invitation_links i ON i.id=r.invitation_id JOIN events e ON e.id=i.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1 ORDER BY r.id', [targetYear]);
-      tables.recurring_sunday_events = await db.all('SELECT * FROM recurring_sunday_events ORDER BY id');
-      tables.recurring_event_ministries = await db.all('SELECT * FROM recurring_event_ministries ORDER BY recurring_event_id, ministry_id');
-      tables.event_ministries = await db.all('SELECT em.* FROM event_ministries em JOIN events e ON e.id=em.event_id WHERE EXTRACT(YEAR FROM e.start_time)=$1', [targetYear]);
-      tables.event_registrations = event_registrations;
-      tables.attendance = attendance;
-      tables.duty_schedules = duty_schedules;
-      tables.dishwashing_roster = dishwashing_roster;
-      tables.announcements = announcements;
-      tables.members = members_in_year;
-    }
-
-    const rowCounts: Record<string, number> = {};
-    let totalRowCount = 0;
-    for (const [tName, tRows] of Object.entries(tables)) {
-      rowCounts[tName] = tRows.length;
-      totalRowCount += tRows.length;
-    }
-
-    const backupPayload = {
-      system: "DPC-ManagementSystem",
-      version: "1.0",
-      backupType: targetYear ? `Year_${targetYear}` : "Full_Database",
-      targetYear: targetYear || "ALL",
-      createdAt: new Date().toISOString(),
-      exportedBy: req.user?.name || "System User",
-      totalRows: totalRowCount,
-      tableCounts: rowCounts,
-      data: tables
-    };
-
-    // Log audit
-    await db.all(
-      "INSERT INTO audit_logs (user_id, action, target_table, target_id, details) VALUES ($1, $2, $3, $4, $5)",
-      [
-        req.user?.id || null,
-        "BACKUP_EXPORT",
-        "system",
-        targetYear || 0,
-        `Exported ${backupPayload.backupType} backup (${totalRowCount} records)`
-      ]
-    );
-
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="dpc_backup_${targetYear ? targetYear : 'full'}_${Date.now()}.json"`
-    );
-    res.json(backupPayload);
-  } catch (error: any) {
-    console.error("Backup export error:", error);
-    res.status(500).json({ error: error.message || "Failed to generate backup export" });
-  }
+    const {year,password}=req.body;
+    const userId=req.user?.id;
+    if(!userId)return res.status(401).json({error:'Authentication required'});
+    if(typeof password!=='string'||!await verifyUserPassword(userId,password))return res.status(400).json({error:'Incorrect account password. Authorization failed.'});
+    if(year!==undefined&&year!=='all'&&(!Number.isInteger(Number(year))||Number(year)<1900||Number(year)>2100))return res.status(400).json({error:'Invalid backup year.'});
+    const targetYear=year&&year!=='all'?Number(year):null;
+    prepared=await prepareBackupFile(targetYear,req.user?.name||'System User',controller.signal);
+    controller.signal.throwIfAborted();
+    await db.all('INSERT INTO audit_logs (user_id, action, target_table, target_id, details) VALUES ($1,$2,$3,$4,$5)',[userId,'BACKUP_EXPORT','system',targetYear||0,`Exported ${targetYear?`Year_${targetYear}`:'Full_Database'} backup (${prepared.totalRows} records)`]);
+    res.setHeader('Content-Type','application/json');
+    res.setHeader('Content-Disposition',`attachment; filename="dpc_backup_${targetYear||'full'}_${Date.now()}.json"`);
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Content-Length',String(prepared.bytes));
+    res.setHeader('X-Backup-SHA256',prepared.sha256);
+    await pipeline(createReadStream(prepared.filePath),res,{signal:controller.signal});
+  } catch(error:any) {
+    console.error('Backup export failed:',error.message);
+    if(!res.headersSent&&!res.destroyed)res.status(500).json({error:controller.signal.aborted?'Backup export was interrupted. Please try again.':'Failed to generate backup export. Please try again.'});
+    else if(!res.destroyed)res.destroy();
+  } finally {clearTimeout(deadline);res.off('close',disconnected);if(prepared)await prepared.dispose();}
 });
 
 /**

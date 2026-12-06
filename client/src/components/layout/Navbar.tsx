@@ -21,7 +21,6 @@ const TAB_TITLES: Record<string, { title: string; subtitle: string }> = {
   "leader-biblestudy": { title: "Meeting & Curriculum", subtitle: "Curriculum & meeting attendance" },
   "attendance": { title: "Attendance & Check-In", subtitle: "Sunday divine worship & special event check-in kiosks" },
   "attendancelog": { title: "Attendance Log", subtitle: "Sunday service, Bible Study & special event history" },
-  "servicecalendar": { title: "Service Calendar", subtitle: "Worship service schedules & records" },
   "biblereading": { title: "Daily Bible Reading", subtitle: "One-year Bible reading plan" },
   "sundaycycle": { title: "Events & Celebrations", subtitle: "Annual church gatherings & milestones" },
   "members": { title: "Members & Households", subtitle: "7 ministries directory & membership cards" },

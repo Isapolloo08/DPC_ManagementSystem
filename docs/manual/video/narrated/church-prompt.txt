@@ -1,0 +1,8 @@
+Cinematic architectural 3D animation of the exact church in the reference. Preserve cream walls, brown stone facade, tall arched blue windows, rooftop cross, balconies, palms and black iron gate. Warm cream studio environment, soft daylight, elegant miniature architectural render. Gentle continuous camera orbit of only ten degrees and slow push in, subtle palm leaf movement, physically consistent structure. Keep entire church visible with generous space above for titles. No people, no added text, no logos, no scene cuts. Portrait composition.
+
+Requested model: Seedance 2.0
+Duration: 8 seconds
+Aspect ratio: 9:16
+Resolution: 1080p
+Reference: assets/church-reference.png
+Attempt result: Pro or Ultimate plan required; no generation output received.

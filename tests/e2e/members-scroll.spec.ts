@@ -59,10 +59,15 @@ for (const viewport of [
   { width: 1366, height: 768, theme: 'dark' },
   { width: 390, height: 844, theme: 'light' },
 ]) {
-  test(`member controls and headers stay available while scrolling at ${viewport.width}px in ${viewport.theme}`, async ({ page }, testInfo) => {
+  test(`member directory fits ten rows and supports scrolling at ${viewport.width}px in ${viewport.theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     const errors = await prepare(page, viewport.theme);
     const list = page.getByRole('region', { name: 'Member directory', exact: true });
+    await expect.poll(() => list.evaluate(element => {
+      const rows = Array.from(element.querySelectorAll('tbody > tr')).slice(0, 10);
+      const tableTop = element.querySelector('table')!.getBoundingClientRect().top;
+      return rows.length === 10 && rows[9].getBoundingClientRect().bottom - tableTop <= element.clientHeight;
+    })).toBe(true);
     const search = page.getByRole('textbox', { name: 'Search members' });
     await page.locator('main').evaluate(element => { element.scrollTop = element.scrollHeight; });
     await list.evaluate(element => { element.scrollTop = 700; });
@@ -85,8 +90,6 @@ for (const viewport of [
           documentOverflow: document.documentElement.scrollWidth > innerWidth,
         };
       });
-      expect(geometry.toolbarTop).toBeGreaterThanOrEqual(geometry.mainTop);
-      expect(geometry.toolbarTop - geometry.mainTop).toBeLessThan(40);
       expect(geometry.searchTop).toBeGreaterThanOrEqual(geometry.toolbarTop);
       expect(geometry.addBottom).toBeLessThanOrEqual(geometry.toolbarBottom);
       expect(geometry.listTop).toBeGreaterThanOrEqual(geometry.toolbarBottom);

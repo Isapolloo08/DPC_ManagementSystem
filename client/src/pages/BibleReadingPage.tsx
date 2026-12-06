@@ -6,7 +6,7 @@ import { ViewportOverlay } from "../components/common/ViewportOverlay";
 import React, { useState, useMemo, useEffect } from "react";
 import {
   BookOpen, Calendar, Search, Printer,
-  ArrowUpRight, BookMarked, BookmarkCheck, Award, Sliders
+  ArrowUpRight, BookMarked, BookmarkCheck, Award
 } from "lucide-react";
 import {
   getCachedPlanForYear, getTodaysReading, DayReading,
@@ -14,7 +14,6 @@ import {
 } from "../utils/bibleReadingPlan";
 import { ScripturePassageModal } from "../components/common/ScripturePassageModal";
 import { DpcBibleGridGuide } from "../components/bible/DpcBibleGridGuide";
-import { BibleScheduleAlignmentModal } from "../components/bible/BibleScheduleAlignmentModal";
 import { useGuideDataState } from "../components/help/GuideDataContext";
 
 export const BibleReadingPage: React.FC = () => {
@@ -28,7 +27,6 @@ export const BibleReadingPage: React.FC = () => {
 
   const [activePassageModal, setActivePassageModal] = useState<DayReading | null>(null);
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
-  const [isAlignmentModalOpen, setIsAlignmentModalOpen] = useState<boolean>(false);
   const [planVersion, setPlanVersion] = useState<number>(0);
 
   useEffect(() => {
@@ -102,9 +100,6 @@ export const BibleReadingPage: React.FC = () => {
           <span className="font-medium text-amber-700"> 5 chapters on Sunday</span>.</>}
         meta={<>NIV edition</>}
         actions={<><div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Button type="button" onClick={() => setIsAlignmentModalOpen(true)} data-guide="reading-calibrate" title="Calibrate schedule to match church reading benchmark" variant="secondary">
-            <Sliders className="w-4 h-4 " /> Calibrate Schedule
-          </Button>
           <Button type="button" onClick={() => setIsPrinting(true)} data-guide="reading-print" variant="primary">
             <Printer className="w-4 h-4" /> Printable Guide
           </Button>
@@ -460,12 +455,6 @@ export const BibleReadingPage: React.FC = () => {
         </ViewportOverlay>
       )}
 
-      {/* Church Schedule Alignment Modal */}
-      <BibleScheduleAlignmentModal
-        isOpen={isAlignmentModalOpen}
-        onClose={() => setIsAlignmentModalOpen(false)}
-        year={selectedYear}
-      />
 
     </div>
   );

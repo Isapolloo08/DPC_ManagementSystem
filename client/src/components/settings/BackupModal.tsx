@@ -131,18 +131,9 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const data = await api.exportBackup(year, password);
-      
-      // Trigger browser file download
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `dpc_backup_${!isFull ? `year_${year}` : 'full'}_${Date.now()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      onSuccess(`Backup export for ${!isFull ? `year ${year}` : 'full database'} downloaded successfully!`);
+      const result = await api.exportBackup(year, password);
+      if(result.cancelled)return;
+      onSuccess(`Backup export for ${!isFull ? `year ${year}` : 'full database'} ${result.saved?'saved successfully!':'download started. Check your browser downloads for completion.'}`);
       setPassword("");
       onClose();
     } catch (err: any) {
@@ -388,7 +379,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
             className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-indigo-950 text-xs font-medium shadow-md transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed"
           >
             <Download className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            <span>{loading ? "Generating Backup..." : "Generate & Download Backup"}</span>
+            <span>{loading ? "Preparing & saving backup..." : "Generate & Download Backup"}</span>
           </button>
         </div>
 

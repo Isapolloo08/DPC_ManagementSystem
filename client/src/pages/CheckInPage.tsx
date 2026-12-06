@@ -1,3 +1,4 @@
+import { ActionMenu } from "../components/common/ActionMenu";
 import { FilterPanel } from "../components/common/FilterPanel";
 import { StatCard } from "../components/common/StatCard";
 import { Pagination } from "../components/common/Pagination";
@@ -1672,39 +1673,11 @@ export const CheckInPage: React.FC<{initialEventId?:number|null;onEventOpened?:(
                                   </button>
                                 </>
                               ) : (
-                                /* When Unmarked */
-                                <div className="flex items-center gap-1">
-                                  {/* 1. Mark Present */}
-                                  <button data-guide="attendance-present"
-                                    onClick={() => handleMarkPresent(item)}
-                                    disabled={isChecking}
-                                    className="px-3 py-1.5 rounded-xl bg-indigo hover:bg-indigo-700 text-white text-xs font-medium shadow-2xs hover:shadow-xs transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
-                                  >
-                                    <Check className="w-3.5 h-3.5 text-amber-300" />
-                                    <span>{isMinor ? "Check In" : "Present"}</span>
-                                  </button>
-
-                                  {/* 2. Quick Mark Absent */}
-                                  <button data-guide="attendance-absent"
-                                    onClick={() => handleQuickMarkAbsent(item)}
-                                    disabled={isChecking}
-                                    className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-medium transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50"
-                                    title="Quick mark as Absent today"
-                                  >
-                                    <UserX className="w-3 h-3" />
-                                    <span>Absent</span>
-                                  </button>
-
-                                  {/* 3. Mark Excused with Reason */}
-                                  <button data-guide="attendance-excused"
-                                    onClick={() => handleOpenAbsentModal(item, "excused")}
-                                    disabled={isChecking}
-                                    className="px-2 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium transition-all cursor-pointer"
-                                    title="Mark as Excused (Sick, Out of Town, etc.)"
-                                  >
-                                    <span>Excused...</span>
-                                  </button>
-                                </div>
+                                <ActionMenu label={`Attendance actions for ${item.first_name} ${item.last_name}`} items={[
+                                  { label: isMinor ? "Check In" : "Present", icon: <Check size={15} />, guide: "attendance-present", disabled: isChecking, onClick: () => handleMarkPresent(item) },
+                                  { label: "Absent", icon: <UserX size={15} />, guide: "attendance-absent", disabled: isChecking, onClick: () => handleQuickMarkAbsent(item) },
+                                  { label: "Excused…", icon: <HelpCircle size={15} />, guide: "attendance-excused", disabled: isChecking, onClick: () => handleOpenAbsentModal(item, "excused") },
+                                ]} />
                               )}
                             </div>
                           )}

@@ -5,7 +5,7 @@ test.use({ timezoneId: 'Asia/Manila', trace: 'off', launchOptions: { args: ['--d
 const pages = [
   ['Planned visits', 'Planned visits'], ['System Dashboard', 'Good afternoon, Preview.'],
   ['Members & Families', 'Members & Family Directory'], ['Attendance Live', 'Worship Service Attendance'],
-  ['Attendance Log', 'Attendance Log'], ['Service Calendar', 'Service Calendar'],
+  ['Attendance Log', 'Attendance Log'],
   ['Bible Study Groups', 'Bible Study & Discipleship Groups'], ['My Bible Study Group', 'My Bible Study Group'],
   ['Curriculum Books/Topics', 'Topics & Books of Study'], ['Daily Bible Reading', 'Read Through the Entire Bible in 1 Year'],
   ['Saturday Duty Roster', 'Saturday Duty Roster & Rotating Teams'], ['Dishwashing Roster', 'Sunday Dishwashing & Kitchen Care'],
@@ -120,7 +120,7 @@ const pendingPages = [
   ['Announcements', '/api/communications/announcements'], ['Analytics & Trends', '/api/reports/growth-insights'],
   ['User Management', '/api/users'], ['System Audit Logs', '/api/audit'], ['Settings & Backups', '/api/settings/lookups'],
   ['Calendar', '/api/events'], ['My Bible Study Group', '/api/groups/mine'], ['Planned visits', '/api/planned-visits'],
-  ['Notifications', '/api/notifications'], ['Service Calendar', '/api/services'], ['Events & Celebrations', '/api/events/recurring-sunday-cycle'],
+  ['Notifications', '/api/notifications'], ['Events & Celebrations', '/api/events/recurring-sunday-cycle'],
 ] as const;
 
 test('data pages show themed skeletons until their requests resolve', async ({ page }, info) => {
@@ -137,10 +137,6 @@ test('data pages show themed skeletons until their requests resolve', async ({ p
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label} loading on mobile`).toBe(true);
     await page.setViewportSize({ width: 1440, height: 1000 });
     if (label === 'Members & Families') await page.screenshot({ path: info.outputPath('members-loading-dark.png') });
-    if (label === 'Service Calendar') {
-      await page.locator('[data-guide="service-month"]').click();
-      await expect(page.getByRole('status', { name: 'Loading calendar...' })).toBeVisible();
-    }
     state.release(path);
     await expect(page.locator('main .skeleton-box'), label).toHaveCount(0);
     await expect(page.locator('main [data-page-header]')).toBeVisible();

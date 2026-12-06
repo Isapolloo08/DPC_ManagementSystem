@@ -1,20 +1,21 @@
 import postgres from "postgres";
 import dotenv from "dotenv";
-import { cleanDbConnectionString } from "./schema";
+import { getDirectDbConnectionString, isRemotePostgres } from "./schema";
 
 dotenv.config();
 
-const connectionString = cleanDbConnectionString(process.env.DATABASE_URL);
+// Use direct (unpooled) connection for administrative/DDL operations when available.
+const connectionString = getDirectDbConnectionString();
 
 export async function clearDatabase() {
   console.log(`🧹 Connecting to PostgreSQL to remove all seed & mock data...`);
-  const isSupabaseOrRemote = connectionString.includes("supabase") || connectionString.includes("render") || connectionString.includes("sslmode=require") || process.env.NODE_ENV === "production";
+  const isRemote = isRemotePostgres(connectionString) || process.env.NODE_ENV === "production";
 
   const sql = postgres(connectionString, {
     max: 1,
     connect_timeout: 15,
     idle_timeout: 10,
-    ssl: isSupabaseOrRemote ? "require" : undefined,
+    ssl: isRemote ? "require" : undefined,
     onnotice: () => {}
   });
 

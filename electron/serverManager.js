@@ -1,10 +1,13 @@
-const { app } = require("electron");
+const { app, safeStorage } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { fork } = require("child_process");
+const {loadConnection} = require('./databaseSetup');
 
 let serverProcess = null;
 let isStarting = false;
+let stopping;
+let restarting;
 
 function getServerScriptPath() {
   const candidates = [
@@ -25,14 +28,26 @@ function getServerScriptPath() {
 }
 
 function isServerRunning() {
-  return serverProcess !== null && !serverProcess.killed;
+  return serverProcess !== null;
+}
+
+function getDatabaseConnectionOptions() {
+  const saved = loadConnection(app.getPath('userData'), safeStorage);
+  const serverRoot = path.dirname(path.dirname(getServerScriptPath()));
+  const candidates = [path.join(path.dirname(process.execPath), '.env'), path.join(serverRoot, '.env'), path.join(serverRoot, 'server', '.env'), path.join(serverRoot, 'dist', '.env')];
+  const file = candidates.find(candidate => fs.existsSync(candidate));
+  const env = {...(file ? require('dotenv').parse(fs.readFileSync(file)) : {}), ...process.env};
+  let connectionString = (saved || env.DATABASE_URL || '').trim().replace(/^DATABASE_URL=/, '').trim().replace(/^["']+|["']+$/g, '');
+  connectionString ||= 'postgres://postgres:admin123@localhost:5432/chms_db';
+  const remote = connectionString.includes('supabase') || connectionString.includes('render') || connectionString.includes('sslmode=require') || env.DB_SSL === 'true';
+  return {connectionString, ssl:remote ? {rejectUnauthorized:false} : undefined};
 }
 
 function startBackendServer(isDev) {
   // If in dev mode and dev server is already running outside Electron, we don't need to double-spawn
   if (isServerRunning() || isStarting) {
     console.log("[ServerManager] Backend server process is already running.");
-    return;
+    return serverProcess;
   }
 
   const scriptPath = getServerScriptPath();
@@ -61,15 +76,20 @@ function startBackendServer(isDev) {
       process.env.NODE_PATH
     ].filter(Boolean).join(path.delimiter);
 
+    const database = getDatabaseConnectionOptions();
+
     serverProcess = fork(scriptPath, [], {
       cwd: fs.existsSync(serverCwd) ? serverCwd : undefined,
       env: {
         ...process.env,
+        DATABASE_URL:database.connectionString,
+        DB_SSL:database.ssl ? 'true' : 'false',
         ELECTRON_RUN_AS_NODE: "1",
+        DPC_RECOVERY_DIRECTORY: path.join(app.getPath('userData'), 'recovery'),
         NODE_PATH: nodePathList,
         PORT: process.env.PORT || "4000",
         NODE_ENV: isDev ? "development" : "production",
-        DATABASE_URL: process.env.DATABASE_URL || "postgres://postgres:admin123@localhost:5432/chms_db",
+        // A database selected in local setup takes precedence over bundled defaults.
         JWT_SECRET: process.env.JWT_SECRET || "chms_super_secure_jwt_secret_key_2026"
       },
       stdio: ["ignore", "pipe", "pipe", "ipc"]
@@ -87,13 +107,16 @@ function startBackendServer(isDev) {
       });
     }
 
-    serverProcess.on("exit", (code, signal) => {
+    const child = serverProcess;
+    child.on('error', () => { console.error('[ServerManager] Backend process could not start.'); });
+    child.on("exit", (code, signal) => {
       console.log(`[ServerManager] Backend process exited. Code: ${code}, Signal: ${signal}`);
-      serverProcess = null;
+      if (serverProcess === child) serverProcess = null;
       isStarting = false;
     });
 
     isStarting = false;
+    return child;
   } catch (err) {
     console.error("[ServerManager] Failed to spawn backend server process:", err);
     isStarting = false;
@@ -101,37 +124,57 @@ function startBackendServer(isDev) {
 }
 
 function stopBackendServer() {
-  if (!serverProcess) return;
-  console.log("[ServerManager] Terminating backend server (Client PC mode / App Exit)...");
-  try {
+  if (stopping) return stopping;
+  const child = serverProcess;
+  if (!child) return Promise.resolve();
+  stopping = new Promise((resolve, reject) => {
+    let force, deadline;
+    const exited = () => { clearTimeout(force); clearTimeout(deadline); resolve(); };
+    child.once('exit', exited);
+    force = setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) {} }, 3000);
+    deadline = setTimeout(() => {
+      child.removeListener('exit', exited);
+      reject(new Error('The previous backend did not stop. Restart was cancelled; please close the Master PC app completely.'));
+    }, 8000);
     try {
-      serverProcess.send({ type: "SHUTDOWN" });
-    } catch (_) {}
-    serverProcess.kill("SIGTERM");
-    setTimeout(() => {
-      if (serverProcess && !serverProcess.killed) {
-        try {
-          serverProcess.kill("SIGKILL");
-        } catch (_) {}
-        serverProcess = null;
-      }
-    }, 1000);
-  } catch (err) {
-    console.error("[ServerManager] Error stopping server process:", err);
-    serverProcess = null;
-  }
+      if (child.connected) child.send({type:'SHUTDOWN'}, () => {});
+      else child.kill('SIGTERM');
+    } catch (_) { try { child.kill('SIGTERM'); } catch (_) {} }
+  }).finally(() => { stopping = undefined; });
+  return stopping;
 }
 
 function restartBackendServer(isDev) {
-  stopBackendServer();
-  setTimeout(() => {
-    startBackendServer(isDev);
-  }, 1000);
+  if (restarting) return restarting;
+  restarting = (async () => {
+    await stopBackendServer();
+    const child = startBackendServer(isDev);
+    if (!child) throw new Error('The backend could not start. Rebuild the server or reinstall the app.');
+    const database = decodeURIComponent(new URL(getDatabaseConnectionOptions().connectionString).pathname.slice(1));
+    await new Promise((resolve, reject) => {
+      const finish = error => {
+        clearTimeout(deadline);
+        child.removeListener('message', message);
+        child.removeListener('error', failed);
+        child.removeListener('exit', failed);
+        error ? reject(error) : resolve();
+      };
+      const failed = () => finish(new Error('Backend startup failed. Check the server log and the saved database connection, then retry.'));
+      const message = value => {
+        if (value?.type === 'BACKEND_START_FAILED') return failed();
+        if (value?.type === 'BACKEND_READY') finish(value.database === database ? undefined : new Error('The backend opened a different database. Restart was not completed.'));
+      };
+      const deadline = setTimeout(() => finish(new Error('The backend is still starting. Wait for database initialization to finish, then retry.')), 120000);
+      child.on('message', message);child.once('error', failed);child.once('exit', failed);
+    });
+  })().finally(() => { restarting = undefined; });
+  return restarting;
 }
 
 module.exports = {
   startBackendServer,
   stopBackendServer,
   restartBackendServer,
-  isServerRunning
+  isServerRunning,
+  getDatabaseConnectionOptions
 };

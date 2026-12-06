@@ -13,6 +13,7 @@ export const JWT_SECRET = configuredJwtSecret || "development-only-change-me";
 export interface AuthenticatedUser {
   id: number;
   name: string;
+  username?: string | null;
   email: string;
   role_id: number;
   role_name: string;
@@ -35,7 +36,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
 
     // Fetch full user state including role and assigned ministries from PostgreSQL
     const userRow = await db.get(`
-      SELECT u.id, u.name, u.email, u.role_id, r.name as role_name
+      SELECT u.id, u.name, u.username, u.email, u.role_id, r.name as role_name
       FROM users u
       JOIN roles r ON u.role_id = r.id
       WHERE u.id = $1
@@ -52,6 +53,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
     req.user = {
       id: userRow.id,
       name: userRow.name,
+      username: userRow.username,
       email: userRow.email,
       role_id: userRow.role_id,
       role_name: userRow.role_name,
@@ -71,7 +73,7 @@ export async function optionalAuthMiddleware(req: AuthRequest, res: Response, ne
       const token = authHeader.substring(7);
       const payload = jwt.verify(token, JWT_SECRET) as { id: number };
       const userRow = await db.get(`
-        SELECT u.id, u.name, u.email, u.role_id, r.name as role_name
+        SELECT u.id, u.name, u.username, u.email, u.role_id, r.name as role_name
         FROM users u
         JOIN roles r ON u.role_id = r.id
         WHERE u.id = $1
@@ -85,6 +87,7 @@ export async function optionalAuthMiddleware(req: AuthRequest, res: Response, ne
         req.user = {
           id: userRow.id,
           name: userRow.name,
+          username: userRow.username,
           email: userRow.email,
           role_id: userRow.role_id,
           role_name: userRow.role_name,

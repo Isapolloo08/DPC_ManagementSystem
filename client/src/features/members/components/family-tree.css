@@ -19,7 +19,7 @@
 .family-tree-body { padding: 0; background: var(--surface-2); }
 .family-tree-body > [role="alert"], .family-tree-body > [role="status"] { margin: 16px; }
 .family-tree-body > .grid { padding-right: 16px; gap: 16px; }
-.family-tree-body section[aria-label="Family connections"] { padding-bottom: 20px; }
+.family-tree-body section[aria-label="Family connections"] { padding-bottom: 0; }
 .family-household-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 22px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .family-household-legend h3 { font-size: 12px; color: var(--text-muted); }
 .family-household-legend .ui-help { font-size: 11px; }
@@ -28,7 +28,8 @@
 .family-legend-badge p { font-size: 10px; line-height: 1.3; }
 .family-status-key { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 10px; }
 .family-status-dot { width: 7px; height: 7px; background: #10b981; border-radius: 50%; }
-.family-tree-canvas { border: 0; border-radius: 0; min-height: 390px; background-color: var(--surface-2); background-image: radial-gradient(circle, var(--tree-border) .8px, transparent 1px); background-size: 23px 23px; scrollbar-width: thin; overscroll-behavior: contain; }
+.family-tree-canvas-wrap { position: relative; }
+.family-tree-canvas { border: 0; border-radius: 0; min-height: 460px; padding-bottom: 136px; background-color: var(--surface-2); background-image: radial-gradient(circle, var(--tree-border) .8px, transparent 1px); background-size: 23px 23px; scrollbar-width: thin; overscroll-behavior: contain; }
 .family-tree-stage { transition: none; }
 .family-tree-canvas { cursor: grab; user-select: none; }
 .family-tree-canvas[data-panning] { cursor: grabbing; }
@@ -60,14 +61,42 @@
 .family-profile-link:hover { text-decoration: underline; }
 .family-connection { color: var(--tree-accent); animation: family-line-enter 700ms ease-out both; }
 .family-couple-junction { fill: var(--surface); stroke: currentColor; stroke-width: 2; }
-.family-add-child { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 18px 24px; margin: 0 auto; border: 1.5px dashed var(--tree-border); border-radius: 16px; color: var(--text-muted); transition: background 180ms, border-color 180ms; }
+.family-add-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 22px;
+  margin: 0 auto;
+  border: 1.5px dashed var(--tree-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text-muted);
+  box-shadow: 0 6px 20px rgb(16 24 40 / 10%);
+  transition: background 180ms, border-color 180ms, box-shadow 180ms;
+  cursor: pointer;
+}
+.family-tree-canvas-wrap > .family-add-child {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: calc(100% - 2rem);
+}
 .family-add-child > span { padding: 7px; background: var(--surface); border-radius: 50%; }
 .family-add-child strong { font-size: 12px; font-weight: 500; color: var(--text); }
 .family-add-child small { font-size: 10px; max-width: 230px; overflow-wrap: anywhere; }
-.family-add-child:hover { background: var(--tree-soft); border-color: var(--tree-accent); }
-.family-add-node .family-add-child { width: 100%; height: 100%; padding: 14px; }
+.family-add-child:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tree-soft) 92%, var(--surface));
+  border-color: var(--tree-accent);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 14%);
+}
+.family-add-child:disabled { opacity: .55; cursor: not-allowed; }
 .family-manager { background: var(--surface); margin-top: 16px; animation: family-node-enter 240ms ease-out both; }
-.family-tree-body section[aria-label="Family connections"] > :is(ul, div:not(.family-tree-canvas), section:not(.family-household-legend)) { margin-left: 20px; margin-right: 20px; }
+.family-tree-body section[aria-label="Family connections"] > :is(ul, div:not(.family-tree-canvas):not(.family-tree-canvas-wrap), section:not(.family-household-legend)) { margin-left: 20px; margin-right: 20px; }
 .family-tree-footer { align-items: center; gap: 10px; background: var(--surface); }
 .family-tree-tip { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); margin-right: auto; }
 .family-tree-tip svg { color: var(--gold); flex-shrink: 0; }

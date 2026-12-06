@@ -1,6 +1,7 @@
 export interface OperationActivity {
   readonly count: number;
   readonly message: string;
+  readonly priority: number;
 }
 
 interface ActiveOperation {
@@ -10,7 +11,7 @@ interface ActiveOperation {
 
 const operations = new Map<symbol, ActiveOperation>();
 const listeners = new Set<() => void>();
-let snapshot: OperationActivity = { count: 0, message: "" };
+let snapshot: OperationActivity = { count: 0, message: "", priority: 0 };
 
 function publish() {
   let current: ActiveOperation | undefined;
@@ -18,7 +19,7 @@ function publish() {
     // Keep writes visible when a simultaneous read or refresh starts.
     if (!current || operation.priority >= current.priority) current = operation;
   }
-  snapshot = { count: operations.size, message: current?.message || "" };
+  snapshot = { count: operations.size, message: current?.message || "", priority: current?.priority ?? 0 };
   listeners.forEach(listener => listener());
 }
 
@@ -61,6 +62,8 @@ const readMessages: Record<string, string> = {
   dishwashing: "Loading dishwashing schedules…",
   services: "Loading services…",
   "planned-visits": "Loading planned visits…",
+  "planned-visit-sync": "Checking online visits…",
+  "invitation-sync": "Checking online submissions…",
   "bible-reading": "Loading Bible reading progress…",
   backup: "Loading backup records…",
   "cloud-sync": "Checking cloud connection…",
@@ -71,7 +74,7 @@ export function requestActivity(endpoint: string, method = "GET"): ActiveOperati
   const path = endpoint.split("?")[0];
   const verb = method.toUpperCase();
   const readOnly = ["GET", "HEAD", "OPTIONS"].includes(verb);
-  const priority = readOnly ? 0 : 1;
+  let priority = readOnly ? 0 : 1;
   let message: string;
   if (path === "/auth/login" || path === "/auth/switch-demo") message = "Signing in…";
   else if (path === "/auth/register") message = "Creating your account…";
@@ -85,6 +88,14 @@ export function requestActivity(endpoint: string, method = "GET"): ActiveOperati
   else if (path === "/cloud-sync/pull") message = "Downloading cloud records…";
   else if (path === "/cloud-sync/test") message = "Testing cloud connection…";
   else if (path === "/cloud-sync/config") message = "Saving cloud connection…";
+  else if (path === "/planned-visit-sync/preview") { message = "Loading online visit details…"; priority = 0; }
+  else if (path === "/planned-visit-sync/refresh") { message = "Checking online visits…"; priority = 0; }
+  else if (path === "/planned-visit-sync/pull") message = "Importing online visits…";
+  else if (path === "/invitation-sync/preview") { message = "Loading online submission details…"; priority = 0; }
+  else if (path === "/invitation-sync/refresh") { message = "Checking online submissions…"; priority = 0; }
+  else if (path === "/invitation-sync/inspect" || path === "/invitation-sync/verify-event/inspect") { message = "Inspecting online connection…"; priority = 0; }
+  else if (path === "/invitation-sync/pair" || path === "/invitation-sync/verify-event/confirm") message = "Saving online connection…";
+  else if (path === "/invitation-sync/pull") message = "Importing online submissions…";
   else if (verb === "DELETE" || path === "/backup/delete-by-year") message = "Deleting records…";
   else if (/\/export(?:[/.]|$)/.test(path)) message = "Preparing export…";
   else if (/\/import(?:[/-]|$)/.test(path)) message = "Importing records…";

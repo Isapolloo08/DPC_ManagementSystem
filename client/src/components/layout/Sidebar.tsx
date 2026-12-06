@@ -6,7 +6,7 @@ import { ChurchLogo } from "../common/ChurchLogo";
 import {
   LayoutDashboard, Users, HeartHandshake, UserCheck, Calendar, MessageSquare,
   Heart, BarChart3, ShieldAlert, BookOpen, BookMarked, BookmarkCheck, ShieldCheck, LogOut, Sliders, UserCog, CalendarCheck,
-  X, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Utensils, Sun, Bell, ClipboardList, Church
+  X, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Utensils, Sun, Bell, ClipboardList
 } from "lucide-react";
 
 export type NavTab =
@@ -19,7 +19,6 @@ export type NavTab =
   | "leader-biblestudy"
   | "attendance"
   | "attendancelog"
-  | "servicecalendar"
   | "members"
   | "biblestudy"
   | "curriculum"
@@ -47,7 +46,7 @@ interface SidebarProps {
 const NAVIGATION_ORDER: NavTab[] = [
   "dashboard", "leader-dashboard",
   "members", "leader-members", "plannedvisits",
-  "attendance", "attendancelog", "servicecalendar",
+  "attendance", "attendancelog",
   "biblestudy", "leaderportal", "leader-biblestudy", "curriculum", "biblereading",
   "events", "sundaycycle",
   "duty", "dishwashing",
@@ -111,7 +110,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "biblereading", label: "Daily Bible Reading", icon: <BookOpen className="w-4 h-4 shrink-0 text-sky-600" /> },
     { id: "attendance", label: "Attendance Live", icon: <UserCheck className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "attendancelog", label: "Attendance Log", icon: <ClipboardList className="w-4 h-4 shrink-0 text-emerald-600" /> },
-    { id: "servicecalendar", label: "Service Calendar", icon: <Church className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "members", label: "Members & Families", icon: <Users className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "leaderportal", label: "My Bible Study Group", icon: <BookmarkCheck className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "biblestudy", label: "Bible Study Groups", icon: <HeartHandshake className="w-4 h-4 shrink-0 text-indigo-500" /> },
@@ -135,7 +133,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "biblereading", label: "Daily Bible Reading", icon: <BookOpen className="w-4 h-4 shrink-0 text-sky-600" /> },
     { id: "attendance", label: "Attendance Live", icon: <UserCheck className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "attendancelog", label: "Attendance Log", icon: <ClipboardList className="w-4 h-4 shrink-0 text-emerald-600" /> },
-    { id: "servicecalendar", label: "Service Calendar", icon: <Church className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "members", label: "Members & Families", icon: <Users className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "leaderportal", label: "My Bible Study Group", icon: <BookmarkCheck className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "biblestudy", label: "Bible Study Groups", icon: <HeartHandshake className="w-4 h-4 shrink-0 text-indigo-500" /> },
@@ -158,7 +155,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "biblereading", label: "Daily Bible Reading", icon: <BookOpen className="w-4 h-4 shrink-0 text-sky-600" /> },
     { id: "attendance", label: "Attendance Live", icon: <UserCheck className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "attendancelog", label: "Attendance Log", icon: <ClipboardList className="w-4 h-4 shrink-0 text-emerald-600" /> },
-    { id: "servicecalendar", label: "Service Calendar", icon: <Church className="w-4 h-4 shrink-0 text-indigo-600" /> },
     { id: "members", label: "Members & Families", icon: <Users className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "leaderportal", label: "My Bible Study Group", icon: <BookmarkCheck className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "biblestudy", label: "Bible Study Groups", icon: <HeartHandshake className="w-4 h-4 shrink-0 text-indigo-500" /> },

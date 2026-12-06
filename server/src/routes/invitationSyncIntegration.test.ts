@@ -51,6 +51,24 @@ test('online guest discovery and preview never import; manual Pull is atomic and
     db.run=(async(q:string,p:any[]) => {const r=await context.getStore()!.query(q,p);return {changes:r.rowCount,lastInsertRowid:r.rows[0]?.id};}) as any;
     db.transaction=(async(fn:any)=>{const c=await context.getStore()!.connect();try {await c.query('BEGIN');const result=await fn(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}) as any;
     sql.begin=(fn:any)=>db.transaction(c=>fn({unsafe:async(q:string,p:any[]) => (await c.query(q,p)).rows}));
+    const storageUrl = origins[1] + '/api/backup/storage';
+    const budgetUrl = origins[1] + '/api/backup/storage-budget';
+    const measured = await fetch(storageUrl, { headers: auth });
+    assert.equal(measured.status, 200);
+    const storage = await measured.json() as any;
+    assert.ok(storage.databaseBytes > 0);
+    assert.equal(storage.budgetBytes, null);
+    assert.equal(measured.headers.get('cache-control'), 'no-store');
+    for (const invalid of [0, -1, "500", 0.5]) {
+      assert.equal((await fetch(budgetUrl, { method: 'PUT', headers: auth, body: JSON.stringify({ budgetBytes: invalid }) })).status, 400);
+    }
+    assert.equal((await fetch(budgetUrl, { method: 'PUT', headers: auth, body: JSON.stringify({ budgetBytes: 500 * 1024 ** 2 }) })).status, 200);
+    assert.equal((await (await fetch(storageUrl, { headers: auth })).json() as any).budgetBytes, 500 * 1024 ** 2);
+    const pastorAuth = { ...auth, Authorization: 'Bearer ' + jwt.sign({ id: 502 }, JWT_SECRET, { expiresIn: '1h' }) };
+    assert.equal((await fetch(storageUrl, { headers: pastorAuth })).status, 403);
+    assert.equal((await fetch(budgetUrl, { method: 'PUT', headers: pastorAuth, body: JSON.stringify({ budgetBytes: null }) })).status, 403);
+    assert.equal((await fetch(budgetUrl, { method: 'PUT', headers: auth, body: JSON.stringify({ budgetBytes: null }) })).status, 200);
+    assert.equal((await (await fetch(storageUrl, { headers: auth })).json() as any).budgetBytes, null);
     for(const [i,pool] of pools.entries()) {
       await pool.query("INSERT INTO events(id,title,start_time,end_time,sync_identity) VALUES($1,'Fixture Fellowship','2099-10-20','2099-10-21',$2)",[i?701:501,i?randomUUID():eventIdentity]);
       await pool.query("INSERT INTO event_invitation_links(id,event_id,token,deadline,sync_identity) VALUES($1,$2,$3,'2099-10-19',$4)",[i?701:501,i?701:501,token,i?randomUUID():linkIdentity]);

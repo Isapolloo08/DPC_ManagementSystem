@@ -4,7 +4,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { Button } from './Button';
 import './action-menu.css';
 
-export interface MenuAction { label: string; onClick: () => void; icon?: ReactNode; destructive?: boolean; guide?: string }
+export interface MenuAction { label: string; onClick: () => void; icon?: ReactNode; destructive?: boolean; guide?: string; disabled?: boolean }
 export function ActionMenu({ label, items }: { label: string; items: MenuAction[] }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
@@ -19,7 +19,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuAction[
         top: box.bottom + height + 8 < innerHeight ? box.bottom + 6 : Math.max(8, box.top - height - 6) });
     };
     place();
-    menu.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
       if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -27,21 +27,21 @@ export function ActionMenu({ label, items }: { label: string; items: MenuAction[
     return () => { document.removeEventListener('pointerdown', outside); window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
   }, [open]);
   return <>
-    <Button ref={trigger} variant="secondary" size="icon" aria-label={label} title={label} aria-haspopup="menu"
+    <Button ref={trigger} variant="secondary" size="icon" disabled={items.every(item => item.disabled)} aria-label={label} title={label} aria-haspopup="menu"
       aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}
       onKeyDown={event => { if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true); } }}>
       <MoreHorizontal size={18} aria-hidden="true" />
     </Button>
     {open && createPortal(<div ref={menu} id={id} role="menu" aria-label={label} className="ui-action-menu"
       style={position} onKeyDown={event => {
-        const buttons = Array.from(menu.current!.querySelectorAll<HTMLButtonElement>('button'));
+        const buttons = Array.from(menu.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); close(); }
         else if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
           event.preventDefault(); buttons[event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
             : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
         }
-      }}>{items.map(item => <button key={item.label} type="button" role="menuitem" data-guide={item.guide}
+      }}>{items.map(item => <button key={item.label} type="button" role="menuitem" data-guide={item.guide} disabled={item.disabled}
         className={item.destructive ? 'ui-action-menu-danger' : ''} onClick={() => { close(); item.onClick(); }}>
         {item.icon}<span>{item.label}</span>
       </button>)}</div>, document.body)}

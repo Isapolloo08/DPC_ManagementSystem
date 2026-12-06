@@ -113,12 +113,10 @@ for (const theme of ['light', 'dark']) {
 }
 
 const cases = [
-  { name: 'Bible alignment', path: 'components/bible/BibleScheduleAlignmentModal.tsx', exportName: 'BibleScheduleAlignmentModal', props: { isOpen: true } },
   { name: 'Scripture passage', path: 'components/common/ScripturePassageModal.tsx', exportName: 'ScripturePassageModal', props: { isOpen: true, dayReading: { chapters: [{ book: 'John', chapter: 1 }] } } },
   { name: 'Event attendance', path: 'components/common/EventAttendanceModal.tsx', exportName: 'EventAttendanceModal', props: { isOpen: true, event } },
   { name: 'Profile', path: 'components/profile/ProfileModal.tsx', exportName: 'ProfileModal', props: { isOpen: true } },
   { name: 'Bible printing', path: 'pages/BibleReadingPage.tsx', exportName: 'BibleReadingPage', button: 'Printable Guide' },
-  { name: 'Special service', path: 'pages/ServiceCalendarPage.tsx', exportName: 'ServiceCalendarPage', button: 'Add Special Service' },
   { name: 'Audit inspection', path: 'pages/AuditPage.tsx', exportName: 'AuditPage', selector: '[data-guide="audit-inspect"]' },
   { name: 'Celebration editing', path: 'pages/SundayEventsCyclePage.tsx', exportName: 'SundayEventsCyclePage', button: 'Add Event / Celebration' },
   { name: 'Celebration scheduling', path: 'pages/SundayEventsCyclePage.tsx', exportName: 'SundayEventsCyclePage', selector: '[data-guide="celebration-sync"]' },

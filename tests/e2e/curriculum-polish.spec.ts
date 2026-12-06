@@ -131,7 +131,7 @@ test('coordinator sidebar keeps ministry text clear and navigation aligned acros
   await expect(page.locator('.members-page')).toBeVisible();
   expect(await geometry()).toEqual(before);
   await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
-  const calendar = sidebar.getByTitle('Service Calendar', { exact: true });
+  const calendar = sidebar.getByTitle('Calendar', { exact: true });
   await calendar.hover();
   await expect(calendar).toHaveCSS('background-color', 'rgb(248, 250, 252)');
   await expect(calendar).not.toHaveAttribute('aria-current', 'page');

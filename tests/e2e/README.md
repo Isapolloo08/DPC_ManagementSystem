@@ -1,5 +1,45 @@
 # DPC browser smoke tests
 
+## Authenticated multi-user load test
+
+With the local client and API already running, run:
+
+```powershell
+npm run test:load:playwright
+```
+
+This standalone Playwright runner uses real Chromium contexts for 5, 15, and 25
+simultaneous staff journeys (directory/search, calendar, Bible study groups).
+It also uses Playwright request contexts for 10, 25, 50, and 100 concurrent API
+users across 19 GET endpoints, with 250 ms think time per user and 15-second
+stages. Each API user has at most one in-flight request. These are short burst
+checks, not a sustained capacity or soak test.
+
+The runner creates distinct temporary Admin accounts, signs short-lived sessions
+with the local configured JWT secret, exercises normal server authentication,
+and removes its accounts in `finally`. It excludes the password/login workload.
+It blocks browser writes and does not mock API responses. Existing church records
+are browsed but not edited. Only localhost URLs and database connections work.
+
+The shared-IP scenario intentionally tests the configured 300/minute/IP limit.
+Separate browser/API scenarios send distinct synthetic `X-Forwarded-For` values
+through the API's existing `trust proxy = 1` behavior to model clients behind a
+trusted proxy. This is simulated networking, not 100 physical LAN devices.
+No limiter settings are changed. Deployment proxy configuration affects whether
+real users receive separate limits or share one.
+
+Results and browser screenshots are written to `test-results/load-test/`.
+API p95 measures complete responses including body download; browser network
+timings measure response-header arrival. Browser pass criteria require all
+journeys to finish within a 30-second p95, without runtime/API/transport errors.
+API pass criteria require zero errors and successful-response p95 <= 1 second.
+Treat 429 responses as rejected work, never successful throughput.
+
+Optional environment variables: `LOAD_BROWSER_USERS` (comma-separated levels),
+`LOAD_API_USERS`, `LOAD_DURATION_SECONDS`, and `LOAD_SKIP_API=1` for a browser-only
+rerun. Client and API URL overrides match the smoke test configuration below.
+The current runner tests reads, not concurrent writes or event check-in races.
+
 Playwright runs Chromium against the real DPC client and API. It checks backend
 health, the startup/login page, password visibility, required username validation,
 invalid credentials, expired sessions, and mobile login layout. With credentials,

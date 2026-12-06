@@ -23,7 +23,6 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { UsersPage } from "./pages/UsersPage";
 import { CheckInPage } from "./pages/CheckInPage";
 import { AttendanceLogPage } from "./pages/AttendanceLogPage";
-import { ServiceCalendarPage } from "./pages/ServiceCalendarPage";
 import { DishwashingPage } from "./pages/DishwashingPage";
 import { LeaderPortalPage } from "./pages/leader";
 import { ProfilePage } from "./pages/ProfilePage";
@@ -32,6 +31,7 @@ import { PlannedVisitsPage } from "./pages/PlannedVisitsPage";
 import { EventInvitationPage } from "./pages/EventInvitationPage";
 import { ProfileModal } from "./components/profile/ProfileModal";
 import { SystemConfigurationModal } from "./components/common/SystemConfigurationModal";
+import { DatabaseImportModal } from "./components/common/DatabaseImportModal";
 import { HelpCenter } from "./components/help/HelpCenter";
 import { GuideDataProvider } from "./components/help/GuideDataContext";
 import { guideSandbox } from "./components/help/sandbox/runtime";
@@ -146,8 +146,6 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
         return <CheckInPage initialEventId={navigationRefId} onEventOpened={()=>setNavigationRefId(null)}/>;
       case "attendancelog":
         return <AttendanceLogPage />;
-      case "servicecalendar":
-        return <ServiceCalendarPage />;
       case "members":
         return <MembersPage />;
       case "biblestudy":
@@ -232,6 +230,18 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
 const AppContent: React.FC<{ onReady: () => void; showWorkspace: boolean }> = ({ onReady, showWorkspace }) => {
   const { user, loading } = useAuth();
   const [isSystemConfigOpen, setIsSystemConfigOpen] = useState(false);
+  const [isDatabaseImportOpen, setIsDatabaseImportOpen] = useState(false);
+  const [databaseConnectionError, setDatabaseConnectionError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    window.electronAPI?.getDatabaseSetupStatus?.().then(status => {
+      if (!active || !status.available || !status.isMaster || status.pendingRestart) return;
+      if (status.connection?.state === 'missing') setIsDatabaseImportOpen(true);
+      else if (status.connection?.error) setDatabaseConnectionError(status.connection.error);
+    }).catch(() => { if (active) setDatabaseConnectionError('Could not check the database connection. Use Ctrl+D to check PostgreSQL.'); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!loading) onReady();
@@ -239,8 +249,14 @@ const AppContent: React.FC<{ onReady: () => void; showWorkspace: boolean }> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        if (!e.repeat) { setIsSystemConfigOpen(false); setIsDatabaseImportOpen(true); }
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && (e.key === "p" || e.key === "P")) {
         e.preventDefault();
+        if (isDatabaseImportOpen) return;
         setIsSystemConfigOpen((prev) => !prev);
       }
     };
@@ -249,7 +265,7 @@ const AppContent: React.FC<{ onReady: () => void; showWorkspace: boolean }> = ({
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [isDatabaseImportOpen]);
 
   return (
     <>
@@ -267,6 +283,8 @@ const AppContent: React.FC<{ onReady: () => void; showWorkspace: boolean }> = ({
       )}
 
       {/* Global System Database Server IP Configuration Modal (Ctrl + P / Cmd + P) */}
+      {databaseConnectionError && !isDatabaseImportOpen && <div role="alert" className="fixed bottom-4 left-4 right-4 z-[100] rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-charcoal">{databaseConnectionError}</div>}
+      <DatabaseImportModal isOpen={isDatabaseImportOpen} onClose={() => setIsDatabaseImportOpen(false)}/>
       <SystemConfigurationModal
         isOpen={isSystemConfigOpen}
         onClose={() => setIsSystemConfigOpen(false)}

@@ -51,7 +51,7 @@ The system enforces granular Role-Based Access Control (RBAC) across 5 core user
 
 | Role | Scope & Permissions | Target Users |
 |---|---|---|
-| **Admin** | Unrestricted access across all ministries, users, audit logs, financial data, service calendars, settings, database backup/restore, year purging, and cloud sync. | Senior Pastor, Head Administrator, IT Coordinator |
+| **Admin** | Unrestricted access across all ministries, users, audit logs, financial data, settings, database backup/restore, year purging, and cloud sync. | Senior Pastor, Head Administrator, IT Coordinator |
 | **Coordinator** | Management access over assigned ministries (Members, Attendance, Groups, Events, Communications, Sunday Cycles, Reports). | Ministry Directors, Department Heads |
 | **Leader** | Dedicated **Leader Portal** to manage assigned Bible Study groups, record session roll-call, monitor at-risk disciples, schedule meetings, track curriculum progress, and view member profiles. | Bible Study Leaders, Cell Group Facilitators |
 | **Volunteer** | Operational check-in/check-out kiosk execution, Sunday duty tasks, event attendance check-in, and service assistance. | Service Ushers, Check-in Desk Volunteers |
@@ -512,7 +512,6 @@ sequenceDiagram
 | Tab Identifier | Component Page | Primary Roles | Key Features |
 |---|---|---|---|
 | `dashboard` | `DashboardPage.tsx` | Admin, Coordinator | High-level metrics, attendance charts, upcoming duties, recent activity |
-| `servicecalendar` | `ServiceCalendarPage.tsx` | Admin, Coordinator | Sunday & special service calendar, status tracking (held/cancelled), auto-generator |
 | `sundaycycle` | `SundayEventsCyclePage.tsx` | Admin, Coordinator | 12-month master cycle, liturgical pattern scheduling, one-click church calendar sync |
 | `leaderportal` / `leader-dashboard` | `LeaderPortalPage.tsx`, `LeaderDashboard.tsx` | Leader, Coordinator | Focused view of leader's Bible Study groups, roll-call, at-risk disciples monitoring |
 | `leader-attendance` | `LeaderAttendanceMonitor.tsx` | Leader, Coordinator | Deep attendance intelligence, absence streaks, disciple health badges, session history |

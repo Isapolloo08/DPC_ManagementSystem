@@ -1,0 +1,30 @@
+{
+  "title": "DPC Management System — Feature Introduction",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "duration": 60,
+  "transition_seconds": 0.3,
+  "palette": {"cream": "#FFF8EE", "navy": "#142D42", "teal": "#147C78"},
+  "scenes": [
+    {"start": 0, "end": 5, "mode": "intro", "title": "DPC\nMANAGEMENT\nSYSTEM", "subtitle": "Daet Presbyterian Church", "category": "FEATURE INTRODUCTION"},
+    {"start": 5, "end": 9, "mode": "feature", "title": "DASHBOARD", "subtitle": "Role-based navigation", "category": "CHURCH OVERVIEW", "asset": "dashboard.png", "crop": [288, 150, 775, 760], "detail": "Members • Ministries • Activities"},
+    {"start": 9, "end": 13, "mode": "feature", "title": "MEMBERS &\nFAMILIES", "subtitle": "Member profiles and households", "category": "PEOPLE & MINISTRIES", "asset": "members.png", "crop": [295, 350, 755, 640], "detail": "Profiles • Households • Family details"},
+    {"start": 13, "end": 17, "mode": "feature", "title": "SUNDAY\nATTENDANCE", "subtitle": "Worship check-in and attendance", "category": "ATTENDANCE", "asset": "sunday-focus.png", "crop": [820, 490, 585, 500], "detail": "Present • Absent • Excused"},
+    {"start": 17, "end": 20, "mode": "feature", "title": "BATCH\nROLL CALL", "subtitle": "Attendance for groups of members", "category": "ATTENDANCE", "asset": "batch-focus.png", "crop": [303, 443, 735, 542], "detail": "Flexible roll-call methods"},
+    {"start": 20, "end": 23, "mode": "feature", "title": "EVENT\nCHECK-IN", "subtitle": "Confirm actual attendance", "category": "ATTENDANCE", "asset": "event-focus.png", "crop": [313, 450, 730, 530], "detail": "Event attendance • Ministry scope"},
+    {"start": 23, "end": 27, "mode": "feature", "title": "BIBLE STUDY\nGROUPS", "subtitle": "Leaders, disciples and meetings", "category": "DISCIPLESHIP", "asset": "biblestudy.png", "crop": [295, 282, 740, 705], "detail": "Group assignments • Study progress"},
+    {"start": 27, "end": 30, "mode": "feature", "title": "CURRICULUM", "subtitle": "Books, topics and lesson stages", "category": "DISCIPLESHIP", "asset": "curriculum.png", "crop": [294, 335, 735, 650], "detail": "Chapters • Topics • Progress stages"},
+    {"start": 30, "end": 33, "mode": "feature", "title": "DAILY BIBLE\nREADING", "subtitle": "The church reading schedule", "category": "DISCIPLESHIP", "asset": "biblereading.png", "crop": [300, 215, 730, 770], "detail": "Daily passages • Reading plan"},
+    {"start": 33, "end": 37, "mode": "feature", "title": "CHURCH\nCALENDAR", "subtitle": "Events and celebrations", "category": "EVENTS", "asset": "events.png", "crop": [300, 405, 800, 580], "detail": "Church activities • Event dates"},
+    {"start": 37, "end": 40, "mode": "feature", "title": "EVENT\nINVITATIONS", "subtitle": "Invitation links and replies", "category": "EVENTS", "asset": "invitations-focus.png", "crop": [307, 630, 740, 345], "detail": "Attending • Cannot attend • Not sure"},
+    {"start": 40, "end": 43, "mode": "feature", "title": "PLANNED\nVISITS", "subtitle": "Visitor plans and follow-up", "category": "WELCOME & FOLLOW-UP", "asset": "visits-focus.png", "crop": [299, 720, 950, 280], "detail": "Visit dates • Party • Staff status"},
+    {"start": 43, "end": 46, "mode": "feature", "title": "SATURDAY\nDUTY", "subtitle": "Cleaning teams and rotations", "category": "SERVICE SCHEDULES", "asset": "duty.png", "crop": [294, 175, 735, 810], "detail": "Team members • Serving dates"},
+    {"start": 46, "end": 48.5, "mode": "feature", "title": "DISHWASHING\nROSTER", "subtitle": "Sunday fellowship assignments", "category": "SERVICE SCHEDULES", "asset": "dishwashing.png", "crop": [292, 155, 750, 830], "detail": "Assigned teams • Sunday rotation"},
+    {"start": 48.5, "end": 51, "mode": "feature", "title": "ANNOUNCEMENTS", "subtitle": "Church and ministry updates", "category": "COMMUNICATION", "asset": "communications.png", "crop": [299, 425, 1065, 310], "detail": "Pinned notices • Ministry audience"},
+    {"start": 51, "end": 53, "mode": "feature", "title": "NOTIFICATIONS", "subtitle": "Related records and unread alerts", "category": "COMMUNICATION", "asset": "notifications.png", "crop": [299, 299, 1050, 480], "detail": "Updates • Reminders • Alerts"},
+    {"start": 53, "end": 55, "mode": "feature", "title": "ANALYTICS", "subtitle": "Attendance and ministry insights", "category": "REPORTING", "asset": "reports.png", "crop": [298, 383, 738, 600], "detail": "Trends • Demographics • Reports"},
+    {"start": 55, "end": 57, "mode": "feature", "title": "ACCOUNTS &\nBACKUPS", "subtitle": "Account management and data tools", "category": "ADMINISTRATION", "asset": "users.png", "crop": [297, 325, 930, 655], "detail": "User Management • Backup & Restore"},
+    {"start": 57, "end": 60, "mode": "closing", "title": "DAET\nPRESBYTERIAN\nCHURCH", "subtitle": "DPC Management System", "category": "CHURCH MANAGEMENT"}
+  ]
+}

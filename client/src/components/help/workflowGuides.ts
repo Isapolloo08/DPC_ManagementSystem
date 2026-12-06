@@ -91,19 +91,11 @@ export const workflowGuides: TaskGuide[] = [
     s("Export CSV", "log-csv", "Choose the CSV export to download the filtered records for spreadsheet review."),
     s("Export PDF", "log-pdf", "Choose the PDF export for a shareable attendance report. Check the date range and filters before exporting."),
   ]),
-  task("service-create", "Create a worship service", "servicecalendar", managers, "Set the service date, type, title, availability, and notes.", [
-    s("Check existing dates", "service-list", "Use List or Month view to check whether this worship service already exists."),
-    s("Open a new service", "service-new", "Choose New Service to set up a service date."),
-    s("Set the service date", "service-date", "Choose the actual worship date; Sunday worship and special services use their own service types.", { reveal: "service-new" }),
-    s("Choose service type", "service-type", "Select Sunday Worship Service or Special Service. Set a clear service title and confirm the status.", { reveal: "service-new" }),
-    s("Add notes", "service-notes", "Add service-specific instructions or the reason for cancellation when relevant.", { reveal: "service-new" }),
-    s("Save and verify availability", "service-save", "Review the date, title, type, and status, then save. Verify the service appears on the calendar before recording its attendance.", { reveal: "service-new" }),
-  ]),
   task("group-progress", "Update a group's study progress", "biblestudy", managers, "Select the group, update chapters and notes, and verify history.", [
     s("Find the active group", "groups-search", "Search by topic, leader, location, or group name. Confirm you are viewing Active groups."),
     s("Open group details", "group-details", "Open the intended group's details and confirm its leader, disciples, and curriculum.", { missing: "Create a group or adjust the filters if no group appears." }),
-    s("Open study progress", "group-progress", "Choose the progress action for the selected group.", { missing: "Select a group from the directory first." }),
-    s("Record chapters and notes", "group-progress-form", "Enter the current chapter and progress notes. Keep the chapter within the curriculum's total, then submit the progress update.", { reveal: "group-progress", missing: "Open a group's details and choose its progress action first." }),
+    s("Open weekly roll-call", "group-progress", "Choose Record Attendance for the selected group.", { missing: "Select a group from the directory first." }),
+    s("Record the session lesson", "group-progress-form", "Select the meeting, enter the book, chapter, stage and lesson notice, and mark attendance. Check the current-progress option to update the group as well, then save verified attendance.", { reveal: "group-progress", missing: "Choose Record Attendance for the group first." }),
     s("Verify group history", "group-history", "After saving, close the progress form and open History to check the recorded study update."),
   ]),
   task("group-lifecycle", "Complete, archive, or transition a group", "biblestudy", managers, "Understand study completion, archival, history, and ministry transitions.", [
@@ -289,7 +281,7 @@ export const workflowGuides: TaskGuide[] = [
   ]),
   task("profile", "Update my profile and password", "profile", everyone, "Personal details, password, role permissions, and account activity.", [
     s("Review personal information", "profile-personal", "Open Personal Information and check your name and contact details."),
-    s("Edit and save personal details", "profile-form", "Update the editable fields and use Save Changes. Wait for the success message before switching sections.", { reveal: "profile-personal" }),
+    s("Edit and save personal details", "profile-form", "Choose Edit to unlock your profile fields. Update your details and choose Save Profile Changes, or Cancel to discard your edits. After saving, the fields become read-only again.", { reveal: "profile-personal" }),
     s("Open account security", "profile-security", "Choose Account Security to change your password."),
     s("Set a new password", "profile-password-form", "Enter your current password, the new password, and its confirmation. Review the requirements and submit the password change yourself.", { reveal: "profile-security" }),
     s("Review your access", "profile-roles", "Use Roles & Permissions to check your role and ministry scope."),
@@ -350,13 +342,6 @@ const tours: Record<Exclude<NavTab, "leader-dashboard">, GuideStep[]> = {
     s("Record special events", "attendance-event", "Choose an event, review registrations, add walk-ins, and mark individual or batch attendance separately from Sunday worship."),
   ],
   attendancelog: workflow("attendance-history"),
-  servicecalendar: [
-    s("Switch list and month views", "service-list", "Review the service dates in List or Month view; use month navigation for a date overview."),
-    s("Filter service type and status", "service-filters", "Choose Sunday worship or special services and filter Held or Cancelled to narrow the list."),
-    s("Generate upcoming Sundays", "service-generate", "Generate Upcoming Sundays creates the missing upcoming worship service dates when you choose it. Check the calendar first, then verify the generated dates afterward."),
-    s("Create or edit a service", "service-new", "Create a service with its date, type, title, status, and notes. Use Edit on an existing service to correct it."),
-    s("Change service availability", "service-status", "Use a service's status action to switch Held or Cancelled when appropriate. Verify the resulting service status before taking attendance.", { missing: "Create a service first or adjust the filters to show an existing service." }),
-  ],
   biblestudy: [
     s("Review active and past groups", "groups-status", "Switch Active, Completed, Archived, or All. Use ministry and meeting-day filters to narrow the directory."),
     s("Search groups", "groups-search", "Find the group by name, topic, leader, location, or reason. Open Details to inspect its disciples and curriculum."),

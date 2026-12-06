@@ -86,7 +86,7 @@ test('every routed page and every workflow references real controls and safe ope
   for (const support of Object.values(guideSupport)) expect(anchors.has(support!.target), support!.target).toBe(true);
   expect(allTaskGuides.length).toBeGreaterThan(30);
   expect(new Set(allTaskGuides.map(task => task.id)).size).toBe(allTaskGuides.length);
-  const safeOpeners = new Set(['group-edit', 'member-add', 'member-import', 'household-create', 'members-tab', 'households-tab', 'attendance-sunday', 'attendance-event', 'attendance-batch', 'attendance-guest', 'event-attendance-batch', 'group-create', 'group-progress', 'curriculum-new', 'calendar-agenda', 'celebration-new', 'duty-new', 'duty-teams-tab', 'duty-schedule-tab', 'duty-checklist-tab', 'duty-task-new', 'duty-guideline-new', 'washing-new', 'washing-teams-tab', 'dishwashing-schedule-tab', 'washing-protocols-tab', 'washing-protocol-new', 'washing-checklist-new', 'announcement-new', 'reports-demographics', 'users-new', 'service-new', 'profile-personal', 'profile-security', 'my-group-overview', 'my-group-add', 'my-group-bulletin', 'my-group-meetings', 'reading-open', 'reading-calendar', 'reading-photo', 'settings-general', 'settings-ministries', 'settings-ministry-new', 'settings-notifications_email', 'settings-backup_restore']);
+  const safeOpeners = new Set(['group-edit', 'member-add', 'member-import', 'household-create', 'members-tab', 'households-tab', 'attendance-sunday', 'attendance-event', 'attendance-batch', 'attendance-guest', 'event-attendance-batch', 'group-create', 'group-progress', 'curriculum-new', 'calendar-agenda', 'celebration-new', 'duty-new', 'duty-teams-tab', 'duty-schedule-tab', 'duty-checklist-tab', 'duty-task-new', 'duty-guideline-new', 'washing-new', 'washing-teams-tab', 'dishwashing-schedule-tab', 'washing-protocols-tab', 'washing-protocol-new', 'washing-checklist-new', 'announcement-new', 'reports-demographics', 'users-new', 'profile-personal', 'profile-security', 'my-group-overview', 'my-group-add', 'my-group-bulletin', 'my-group-meetings', 'reading-open', 'reading-calendar', 'reading-photo', 'settings-general', 'settings-ministries', 'settings-ministry-new', 'settings-notifications_email', 'settings-backup_restore']);
   for (const steps of [...Object.values(pageTours), ...allTaskGuides.map(task => task.steps)]) {
     expect(steps.length).toBeGreaterThan(1);
     for (const step of steps) {
@@ -105,15 +105,16 @@ test('every routed page and every workflow references real controls and safe ope
 
 const pages = [
   ['dashboard', 'System Dashboard'], ['members', 'Members & Families'], ['attendance', 'Attendance Live'], ['attendancelog', 'Attendance Log'],
-  ['servicecalendar', 'Service Calendar'], ['biblestudy', 'Bible Study Groups'], ['leaderportal', 'My Bible Study Group'], ['curriculum', 'Curriculum Books/Topics'],
+  ['biblestudy', 'Bible Study Groups'], ['leaderportal', 'My Bible Study Group'], ['curriculum', 'Curriculum Books/Topics'],
   ['biblereading', 'Daily Bible Reading'], ['duty', 'Saturday Duty Roster'], ['dishwashing', 'Dishwashing Roster'], ['events', 'Calendar'],
   ['sundaycycle', 'Events & Celebrations'], ['communications', 'Announcements'], ['reports', 'Analytics & Trends'], ['users', 'User Management'],
   ['audit', 'System Audit Logs'], ['settings', 'Settings & Backups'], ['notifications', 'Notifications'], ['profile', 'My Profile & Settings'],
 ] as const;
-const emptyPages = new Set(['members', 'attendancelog', 'servicecalendar', 'biblestudy', 'curriculum', 'duty', 'dishwashing', 'events', 'sundaycycle', 'communications', 'users', 'audit', 'notifications']);
+const emptyPages = new Set(['members', 'attendancelog', 'biblestudy', 'curriculum', 'duty', 'dishwashing', 'events', 'sundaycycle', 'communications', 'users', 'audit', 'notifications']);
 for (const [tab, label] of pages) {
   test(`${tab} page guide reaches its actual controls and explains missing records`, async ({ page }) => {
     const state = await prepare(page);
+    await expect(page.locator('aside').getByRole('button', { name: 'Service Calendar', exact: true })).toHaveCount(0);
     await page.locator('aside').getByRole('button', { name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).click();
     await page.getByRole('button', { name: 'Open Start Here' }).click();
     const dialog = page.getByRole('dialog');
@@ -197,7 +198,7 @@ test('batch guide opens controls on a direct jump and preserves method and selec
 });
 
 for (const [id, index, target] of [
-  ['household', 3, 'household-parents'], ['import-members', 1, 'import-file'], ['service-create', 2, 'service-date'],
+  ['household', 3, 'household-parents'], ['import-members', 1, 'import-file'],
   ['curriculum-create', 3, 'curriculum-lessons'], ['celebration-create', 2, 'celebration-kind'],
   ['duty-team', 3, 'duty-team-leader'], ['washing-team', 4, 'washing-team-leader'],
   ['publish-announcement', 3, 'announcement-audience'], ['user-create', 4, 'users-role'],

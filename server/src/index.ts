@@ -219,6 +219,7 @@ process.on("message", (msg) => {
 // Start Server
 async function start() {
   httpServer.on("error", (err: any) => {
+    if (process.send) process.send({type:'BACKEND_START_FAILED'});
     if (err.code === "EADDRINUSE") {
       console.error(`[SERVER] ⚠️ Port ${PORT} is currently in use by another process.`);
     } else {
@@ -227,9 +228,10 @@ async function start() {
     process.exit(1);
   });
 
-  httpServer.listen(PORT, "0.0.0.0", () => {
+  const listening = new Promise<void>(resolve => httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`✨ ChMS Backend API & Socket.IO running on http://0.0.0.0:${PORT}`);
-  });
+    resolve();
+  }));
 
   try {
     await initSchema();
@@ -238,7 +240,11 @@ async function start() {
     startInvitationSyncJobs();
     startPlannedVisitSyncJobs();
     console.log("✅ Database schema initialized successfully");
+    await listening;
+    const activeDatabase = await db.get<{name:string}>('SELECT current_database() AS name');
+    if (process.send) process.send({type:'BACKEND_READY',database:activeDatabase?.name});
   } catch (err: any) {
+    if (process.send) process.send({type:'BACKEND_START_FAILED'});
     console.error("⚠️ Database schema initialization failed; background jobs were not started. Check DATABASE_URL and restart the server:", err.message);
   }
 }

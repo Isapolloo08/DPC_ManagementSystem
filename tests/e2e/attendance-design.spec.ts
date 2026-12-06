@@ -128,7 +128,7 @@ for (const theme of ['light', 'dark']) {
       await expect(main.locator('.skeleton-box')).toHaveCount(0);
       await expect(main.getByLabel('Attendance summary', { exact: true })).toBeVisible();
       await expect(page.locator('aside').getByTitle('Attendance Live', { exact: true })).toHaveAttribute('aria-current', 'page');
-      for (const title of ['Service Calendar', 'My Bible Study Group', 'Curriculum Books/Topics']) {
+      for (const title of ['Calendar', 'My Bible Study Group', 'Curriculum Books/Topics']) {
         const button = page.locator('aside').getByTitle(title, { exact: true });
         await expect(button).toHaveText(title);
         await expect(button.locator('span').last()).toHaveCSS('text-overflow', 'clip');
@@ -248,3 +248,35 @@ test('a slower previous service response cannot replace the newest roster', asyn
   await expect(main.locator('tbody')).not.toContainText('Older Santos');
   expect(state.errors).toEqual([]);
 });
+
+for (const theme of ['light', 'dark']) for (const mobile of [false, true]) {
+  test(`attendance action overflow menu in ${theme} ${mobile ? 'mobile' : 'desktop'}`, async ({ page }, info) => {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    const state = await prepare(page, theme);
+    await page.route('**/api/attendance/roster*', route => route.fulfill({ json: [roster[0], { ...roster[0], member_id: 2, first_name: 'Maria', attendance_status: 'absent', attendance_id: 2, attendance_notes: '[ABSENT] Away' }] }));
+    await navigate(page, 'Attendance Live');
+    const main = page.locator('main');
+    const smallerRow = main.locator('tbody tr').filter({ hasText: 'Maria Santos' });
+    await expect(smallerRow.getByRole('button', { name: 'Mark Present', exact: true })).toBeVisible();
+    await expect(smallerRow.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+    await expect(smallerRow.getByRole('button', { name: /Attendance actions for/ })).toHaveCount(0);
+      const attendanceActions = main.getByRole('button', { name: 'Attendance actions for Juan Santos', exact: true });
+      await attendanceActions.click();
+      const actionMenu = page.getByRole('menu', { name: 'Attendance actions for Juan Santos', exact: true });
+      await expect(actionMenu.getByRole('menuitem')).toHaveCount(3);
+      await expect(actionMenu.getByRole('menuitem', { name: 'Present', exact: true })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await expect(actionMenu.getByRole('menuitem', { name: 'Absent', exact: true })).toBeFocused();
+      await page.screenshot({ path: info.outputPath('attendance-action-menu.png') });
+      await page.keyboard.press('Escape');
+      await expect(actionMenu).toHaveCount(0);
+      await expect(attendanceActions).toBeFocused();
+
+
+    await attendanceActions.click();
+    await actionMenu.getByRole('menuitem', { name: 'Excused…', exact: true }).click();
+    await expect(page.getByText('Mark Excused Today', { exact: true })).toBeVisible();
+    await expect(actionMenu).toHaveCount(0);
+    expect(state.errors).toEqual([]);
+  });
+}

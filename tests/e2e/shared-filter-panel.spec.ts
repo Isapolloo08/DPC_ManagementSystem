@@ -58,7 +58,7 @@ async function navigate(page: Page, label: string) {
 }
 
 
-const filterPages = ['Planned visits', 'Members & Families', 'Attendance Live', 'Attendance Log', 'Service Calendar', 'Bible Study Groups', 'Curriculum Books/Topics', 'Daily Bible Reading', 'Dishwashing Roster', 'Calendar', 'Events & Celebrations', 'Announcements', 'Analytics & Trends', 'User Management', 'System Audit Logs', 'Notifications'];
+const filterPages = ['Planned visits', 'Members & Families', 'Attendance Live', 'Attendance Log', 'Bible Study Groups', 'Curriculum Books/Topics', 'Daily Bible Reading', 'Dishwashing Roster', 'Calendar', 'Events & Celebrations', 'Announcements', 'Analytics & Trends', 'User Management', 'System Audit Logs', 'Notifications'];
 for (const theme of ['light', 'dark']) test('shared filters collapse without losing selections across pages (' + theme + ')', async ({ page }, info) => {
  test.setTimeout(180_000);
  const state = await prepare(page, theme);

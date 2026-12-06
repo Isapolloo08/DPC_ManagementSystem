@@ -29,6 +29,7 @@ export interface User {
   contact_phone?: string | null;
   contact_email?: string | null;
   created_at?: string;
+  profile_details?: Omit<UpdateProfilePayload, "name" | "username" | "email">;
   member?: Member | null;
   member_id?: number | null;
   linked_member_name?: string | null;
@@ -1307,4 +1308,10 @@ export interface EventClosePreview {
   preserved_sunday:number;
   sunday_service_date:string|null;
   preview_token:string;
+}
+
+export interface BackupStorageResponse {
+  databaseBytes: number;
+  budgetBytes: number | null;
+  updatedAt: string;
 }

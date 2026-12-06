@@ -1,5 +1,13 @@
 # System Diagrams (Visual Previews & Sources)
 
+## Current DPC application reference
+
+For a presentation-style user manual, see the **[DPC Visual User Manual](../manual/README.md)** with editable PowerPoint and PDF copies, Taglish task instructions, sample screen examples and 3D cartoon artwork.
+
+See **[DPC Management System App Flow](./app-flow.md)** for the source-reviewed navigation overview, role-access matrix, and editable Mermaid workflows for the current application. It includes known frontend/backend permission differences and the manual online-submission and actual-attendance boundaries.
+
+**Historical diagrams below:** retained as existing references. Their school/organization labels and proposed workflows are not verified current DPC capabilities. Use the app-flow document above when documenting current screens and user journeys.
+
 This directory contains the visual diagrams and PlantUML source files for the **CYF Christian School Organization Management System**.
 
 ---

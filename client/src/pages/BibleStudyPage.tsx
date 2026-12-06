@@ -41,8 +41,7 @@ import {
   Archive, RotateCcw, Sparkles
 } from "lucide-react";
 import { getBookTotalChapters, generateChapterOptions } from "../utils/curriculumHelper";
-import { StudyProgressFields } from "../components/biblestudy/StudyProgressFields";
-import { LessonNoticeField } from "../components/biblestudy/LessonNoticeField";
+import {GroupAttendanceModal} from '../components/biblestudy/GroupAttendanceModal';
 
 const toDateTimeLocal = (dateStr?: string, timeStr?: string) => {
   const d = dateStr || new Date(Date.now() + 86400000).toISOString().split("T")[0];
@@ -156,15 +155,7 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<BibleStudyGroup | null>(null);
 
-  // Quick Chapter Progress Modal State
-  const [progressGroupModal, setProgressGroupModal] = useState<BibleStudyGroup | null>(null);
-  const [progressFormData, setProgressFormData] = useState({
-    curriculum: "",
-    current_chapter: "Chapter 1",
-    progress_stage: "in_progress",
-    progress_notes: ""
-  });
-  const [isSavingProgress, setIsSavingProgress] = useState(false);
+  const [attendanceGroup,setAttendanceGroup]=useState<BibleStudyGroup|null>(null);
 
   // Reschedule Modal State
   const [rescheduleGroupModal, setRescheduleGroupModal] = useState<BibleStudyGroup | null>(null);
@@ -585,64 +576,6 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
     if (totalVisible === 0) return 0;
     return Math.round((completedCount / totalVisible) * 100);
   }, [activeCount, completedCount]);
-
-  // Quick Chapter Progress Modal Handlers
-  const handleOpenProgressModal = (group: BibleStudyGroup) => {
-    setProgressGroupModal(group);
-    setProgressFormData({
-      curriculum: group.curriculum || "",
-      current_chapter: group.current_chapter || "Chapter 1",
-      progress_stage: group.progress_stage || "in_progress",
-      progress_notes: group.progress_notes || ""
-    });
-  };
-
-  const handleSaveProgress = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!progressGroupModal) return;
-
-    try {
-      setIsSavingProgress(true);
-      await api.updateGroup(progressGroupModal.id, {
-        curriculum: progressFormData.curriculum,
-        current_chapter: progressFormData.current_chapter,
-        progress_stage: progressFormData.progress_stage,
-        progress_notes: progressFormData.progress_notes
-      });
-
-      setGroups(prev =>
-        prev.map(g =>
-          g.id === progressGroupModal.id
-            ? {
-              ...g,
-              curriculum: progressFormData.curriculum,
-              current_chapter: progressFormData.current_chapter,
-              progress_stage: progressFormData.progress_stage,
-              progress_notes: progressFormData.progress_notes
-            }
-            : g
-        )
-      );
-
-      if (selectedGroup && selectedGroup.id === progressGroupModal.id) {
-        setSelectedGroup({
-          ...selectedGroup,
-          curriculum: progressFormData.curriculum,
-          current_chapter: progressFormData.current_chapter,
-          progress_stage: progressFormData.progress_stage,
-          progress_notes: progressFormData.progress_notes
-        });
-      }
-
-      setIsJoinSuccess(`Chapter progress updated for ${progressGroupModal.name}!`);
-      setProgressGroupModal(null);
-      loadData();
-    } catch (err: any) {
-      showAlert("Progress Update Failed", err.message || "Failed to update study chapter", "danger");
-    } finally {
-      setIsSavingProgress(false);
-    }
-  };
 
   // Complete Study Lifecycle Handlers
   const handleOpenCompleteModal = (group: BibleStudyGroup) => {
@@ -1196,7 +1129,7 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
               {isArchived && <div className="text-xs text-muted space-y-1"><p>Archived: {formatDisplayDate(g.archived_at)} · {g.archived_by_name || "Pastor / Admin"}</p>{g.archive_reason && <p>Reason: {g.archive_reason}</p>}</div>}
               {!isCompleted && !isArchived && <div className="study-card-actions">
                 <Button variant="secondary" size="sm" data-guide="group-reschedule" onClick={() => handleOpenRescheduleModal(g)}><CalendarClock size={14} />Reschedule</Button>
-                <Button variant="secondary" size="sm" data-guide="group-progress" onClick={() => handleOpenProgressModal(g)}><BookmarkCheck size={14} />Update Chapter</Button>
+                <Button variant="secondary" size="sm" data-guide="group-progress" onClick={()=>setAttendanceGroup(g)}><Calendar size={14}/>Record Attendance</Button>
                 {canCreate && <ActionMenu label={`More actions for ${g.name}`} items={[
                   { label: "Complete Study", guide: "group-complete", icon: <Award />, onClick: () => handleOpenCompleteModal(g) },
                   { label: "Archive Group", guide: "group-archive", icon: <Archive />, destructive: true, onClick: () => handleOpenArchiveModal(g) },
@@ -1229,7 +1162,7 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
 
       {/* GROUP DETAILS & ROSTER MODAL */}
       {selectedGroup && <GroupDetailsModal key={selectedGroup.id} group={selectedGroup} topics={studySummary?.topics || studySummary?.all || []}
-        stageLabel={getProgressStageBadge(selectedGroup.progress_stage).label} onUpdateProgress={() => { handleOpenProgressModal(selectedGroup); setSelectedGroup(null); }} onClose={() => setSelectedGroup(null)}
+        stageLabel={getProgressStageBadge(selectedGroup.progress_stage).label} onRecordAttendance={() => { setAttendanceGroup(selectedGroup); setSelectedGroup(null); }} onClose={() => setSelectedGroup(null)}
         footer={<div className="study-details-footer">
           <div className="study-footer-row">
             <Button variant="secondary" size="sm" title="Weekly attendance, lessons covered and session notes" onClick={() => { setSessionHistoryGroup(selectedGroup); setSelectedGroup(null); }}><Calendar size={14} />Session History</Button>
@@ -2082,65 +2015,6 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
         document.body
       )}
 
-      {/* QUICK UPDATE PROGRESS MODAL */}
-      {progressGroupModal && createPortal(
-        <div className="fixed inset-0 z-[100] bg-charcoal/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <ModalPanel data-modal-panel className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-indigo-100 space-y-4">
-            <div data-modal-header className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center font-medium">
-                  <BookmarkCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-semibold text-charcoal">Update Study Chapter</h3>
-                  <p className="text-xs text-muted truncate max-w-xs">{progressGroupModal.name}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setProgressGroupModal(null)}
-                className="p-1.5 text-muted hover:text-charcoal hover:bg-gray-100 rounded-lg cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form data-guide="group-progress-form" onSubmit={handleSaveProgress} className="space-y-3.5 text-xs">
-              <StudyProgressFields
-                value={{ book: progressFormData.curriculum, chapter: progressFormData.current_chapter, stage: progressFormData.progress_stage }}
-                onChange={value => setProgressFormData(previous => ({ ...previous, curriculum: value.book, current_chapter: value.chapter, progress_stage: value.stage }))}
-                topics={studySummary?.topics || studySummary?.all || []}
-                fallbackBook={progressGroupModal.curriculum}
-                fallbackChapters={progressGroupModal.curriculum_total_chapters}
-                disabled={isSavingProgress}
-                readOnlyBook={user?.role_name === "Leader"}
-              />
-
-              <LessonNoticeField value={progressFormData.progress_notes}
-                onChange={value => setProgressFormData(previous => ({ ...previous, progress_notes: value }))} disabled={isSavingProgress} />
-
-              <div data-modal-footer className="pt-2 border-t border-gray-100 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setProgressGroupModal(null)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 font-medium text-charcoal"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingProgress}
-                  className="px-5 py-2 rounded-xl bg-indigo text-white font-medium shadow-md cursor-pointer disabled:opacity-50"
-                >
-                  {isSavingProgress ? "Saving..." : "Save Chapter Progress"}
-                </button>
-              </div>
-            </form>
-          </ModalPanel>
-        </div>,
-        document.body
-      )}
-
       {/* RESCHEDULE MODAL (WITH ROOM AVAILABILITY & DAY-WISE GROUP INSPECTOR) */}
       <BibleStudyRescheduleModal
         isOpen={Boolean(rescheduleGroupModal)}
@@ -2215,6 +2089,7 @@ export const BibleStudyPage: React.FC<BibleStudyPageProps> = ({ initialGroupId }
 
       {/* GROUP TRANSITION HISTORY MODAL */}
       {sessionHistoryGroup && <SessionHistoryModal key={sessionHistoryGroup.id} group={sessionHistoryGroup} onClose={() => setSessionHistoryGroup(null)} />}
+      {attendanceGroup&&<GroupAttendanceModal key={attendanceGroup.id} group={attendanceGroup} topics={studySummary?.topics||studySummary?.all||[]} onClose={()=>setAttendanceGroup(null)} onSaved={()=>{void loadData();setIsJoinSuccess('Attendance and session lesson saved successfully.');}}/>}
       <GroupHistoryModal
         isOpen={Boolean(historyGroup) || isGlobalHistoryOpen}
         onClose={() => {
