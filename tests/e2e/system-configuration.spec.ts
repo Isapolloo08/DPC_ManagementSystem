@@ -160,7 +160,7 @@ test('cloud sync opens separately and returns to the connection draft', async ({
   await checks.dialog.locator('summary').click();
   await checks.dialog.getByRole('button', { name: 'Open cloud sync', exact: true }).click();
   await expect(checks.dialog).toHaveCount(0);
-  const cloud = page.locator('[data-viewport-overlay]').filter({ hasText: 'Supabase Cloud Sync & Backup' });
+  const cloud = page.locator('[data-viewport-overlay]').filter({ hasText: 'Cloud Sync & Backup' });
   await expect(cloud).toBeVisible();
   await cloud.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(checks.dialog).toBeVisible();

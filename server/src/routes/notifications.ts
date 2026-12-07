@@ -136,7 +136,7 @@ router.post("/test-email", requireRoles("Admin", "Pastor"), async (req: AuthRequ
     const toEmail = String(req.body.to_email || settings.pastorEmail || req.user!.email).trim();
     if (!/^\S+@\S+\.\S+$/.test(toEmail)) return res.status(400).json({ error: "A valid test recipient email is required" });
     const outboxId = await queueTestEmail(toEmail, req.user!.id);
-    void processEmailOutbox();
+    void processEmailOutbox(true);
     await logAuditAction(req.user!.id, "SEND_TEST_EMAIL", "email_outbox", outboxId, `Queued test email to ${toEmail}`);
     res.status(202).json({ id: outboxId, message: "Test email queued. Offline failures will retry automatically." });
   } catch (error) {

@@ -2,7 +2,7 @@ import { db } from "../db/schema";
 import { logger } from "../utils/logger";
 import { getNotificationEmailSettings } from "./notificationSettings";
 import type { PoolClient } from "pg";
-import { emailConfigurationError, sendQueuedEmail, QueuedEmail } from './emailDelivery';
+import { emailConfigurationError, emailProvider, sendQueuedEmail, QueuedEmail } from './emailDelivery';
 
 interface EmailOutboxRow extends QueuedEmail {
   notification_log_id: number | null;
@@ -10,9 +10,14 @@ interface EmailOutboxRow extends QueuedEmail {
 }
 
 const MAX_ATTEMPTS = 5;
-const WORKER_INTERVAL_MS = 2 * 1000;
+const BATCH_SIZE = 10;
+// Keep idle fallback polling gentle (60s) so Neon can scale to zero when idle;
+// new emails trigger immediate delivery via processEmailOutbox(true).
+const WORKER_INTERVAL_MS = 60 * 1000;
+const RESEND_MIN_CHUNK_MS = 1050;
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let processing = false;
+let rerunRequested = false;
 let workerFailures = 0;
 let nextWorkerAttemptAt = 0;
 
@@ -21,9 +26,17 @@ function resetWorkerBackoff() {
   nextWorkerAttemptAt = 0;
 }
 
-export async function processEmailOutbox(): Promise<void> {
-  if (processing || Date.now() < nextWorkerAttemptAt) return;
+export async function processEmailOutbox(immediate = false): Promise<void> {
+  if (immediate) {
+    nextWorkerAttemptAt = 0;
+  }
+  if (processing) {
+    if (immediate) rerunRequested = true;
+    return;
+  }
+  if (Date.now() < nextWorkerAttemptAt) return;
   processing = true;
+  rerunRequested = false;
   let client: PoolClient | undefined;
   let locked = false;
   try {
@@ -38,8 +51,8 @@ export async function processEmailOutbox(): Promise<void> {
       FROM email_outbox
       WHERE status IN ('pending', 'failed') AND attempts < $1 AND next_attempt_at <= CURRENT_TIMESTAMP
       ORDER BY (status = 'pending') DESC, next_attempt_at ASC, created_at ASC
-      LIMIT 10
-    `, [MAX_ATTEMPTS])).rows;
+      LIMIT $2
+    `, [MAX_ATTEMPTS, BATCH_SIZE])).rows;
     if (!messages.length) { resetWorkerBackoff(); return; }
     const settings = await getNotificationEmailSettings();
     const configurationError = emailConfigurationError(settings);
@@ -67,25 +80,25 @@ export async function processEmailOutbox(): Promise<void> {
     const deliver = async (message: EmailOutboxRow) => {
       try {
         await sendQueuedEmail(message, settings);
-        await client!.query(`
+        await db.query(`
           UPDATE email_outbox
           SET status = 'sent', attempts = attempts + 1, last_error = NULL, sent_at = CURRENT_TIMESTAMP
           WHERE id = $1
         `, [message.id]);
         if (message.notification_log_id) {
-          await client!.query("UPDATE notification_log SET status = 'sent', details = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [message.notification_log_id]);
+          await db.query("UPDATE notification_log SET status = 'sent', details = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1", [message.notification_log_id]);
         }
       } catch (error) {
         const lastError = error instanceof Error ? error.message.slice(0, 2000) : "Unknown email delivery error";
         const delaySeconds = [15, 60, 300, 900, 3600][Math.min(message.attempts, 4)];
-        await client!.query(`
+        await db.query(`
           UPDATE email_outbox
           SET status = 'failed', attempts = attempts + 1, last_error = $1,
               next_attempt_at = CURRENT_TIMESTAMP + $3 * INTERVAL '1 second'
           WHERE id = $2
         `, [lastError, message.id, delaySeconds]);
         if (message.notification_log_id) {
-          await client!.query(`
+          await db.query(`
             UPDATE notification_log
             SET status = 'failed', details = jsonb_build_object('error', $1::text), updated_at = CURRENT_TIMESTAMP
             WHERE id = $2
@@ -94,10 +107,21 @@ export async function processEmailOutbox(): Promise<void> {
         logger.warn({ emailOutboxId: message.id, error: lastError }, "Email delivery failed; retained for retry");
       }
     };
-    // Two simultaneous sends share warm SMTP connections. A slow message no
-    // longer blocks the next recipient while establishing a new connection.
-    for (let offset = 0; offset < messages.length; offset += 2) {
-      await Promise.all(messages.slice(offset, offset + 2).map(deliver));
+    // Respect provider rate limits: Resend allows 2 req/s by default; SMTP pool handles 3 safely.
+    const isResend = emailProvider() === "resend";
+    const concurrency = isResend ? 2 : 3;
+    for (let offset = 0; offset < messages.length; offset += concurrency) {
+      const chunkStart = Date.now();
+      await Promise.all(messages.slice(offset, offset + concurrency).map(deliver));
+      if (isResend && offset + concurrency < messages.length) {
+        const elapsed = Date.now() - chunkStart;
+        if (elapsed < RESEND_MIN_CHUNK_MS) {
+          await new Promise(resolve => setTimeout(resolve, RESEND_MIN_CHUNK_MS - elapsed));
+        }
+      }
+    }
+    if (messages.length === BATCH_SIZE) {
+      rerunRequested = true;
     }
     resetWorkerBackoff();
   } catch (error) {
@@ -115,6 +139,10 @@ export async function processEmailOutbox(): Promise<void> {
       client.release(releaseError);
     }
     processing = false;
+    if (rerunRequested) {
+      rerunRequested = false;
+      void processEmailOutbox(true);
+    }
   }
 }
 

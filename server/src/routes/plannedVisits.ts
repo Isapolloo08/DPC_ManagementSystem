@@ -38,8 +38,8 @@ router.post('/', visitSubmissionLimiter, async (req, res) => {
     });
     if (outcome.kind === 'past') return res.status(400).json({ error: 'Please check the form.', fields: { visit_date: 'Choose today or an upcoming Sunday.' } });
     if (outcome.kind === 'conflict') return res.status(409).json({ error: 'This submission token was already used for different details. Please submit again.' });
-    // Start delivery after commit without making the visitor wait for SMTP.
-    if (outcome.confirmation_email === 'queued' || outcome.confirmation_email === 'failed') void processEmailOutbox();
+    // Start delivery immediately after commit (bypassing poll interval/backoff) without making the visitor wait for SMTP/Resend.
+    if (outcome.confirmation_email === 'queued' || outcome.confirmation_email === 'failed') void processEmailOutbox(true);
     return res.status(201).json({ receipt_id: outcome.result.receipt_id, management_url:visitManagementUrl(outcome.result.management_token), message: 'We’ve received your visit plan. We look forward to welcoming you.', confirmation_email: outcome.confirmation_email, follow_up: visitFollowUp(data.visit_date, outcome.result.created_at) });
   } catch {
     logger.error('Failed to save planned visit');

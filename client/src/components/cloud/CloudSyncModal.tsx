@@ -140,7 +140,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       current: 0,
       total: 22,
       percentage: 0,
-      message: "Connecting to Supabase Cloud Database..."
+      message: "Connecting to Cloud Database..."
     });
     setSyncSuccessMessage(null);
     setSyncErrorMessage(null);
@@ -166,7 +166,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
       current: 0,
       total: 22,
       percentage: 0,
-      message: "Downloading data from Supabase Cloud..."
+      message: "Downloading data from Cloud Database..."
     });
     setSyncSuccessMessage(null);
     setSyncErrorMessage(null);
@@ -199,7 +199,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-semibold tracking-tight text-white">Supabase Cloud Sync & Backup</h2>
+                <h2 className="text-lg font-semibold tracking-tight text-white">Cloud Sync & Backup</h2>
                 {syncStatus?.connected ? (
                   <span className="px-2.5 py-0.5 rounded-full text-[12px] font-medium uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
@@ -217,7 +217,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-indigo-200/80 mt-0.5">
-                LAN-First church speed with secure offsite Supabase Cloud replication
+                LAN-first church speed with secure offsite PostgreSQL replication
               </p>
             </div>
           </div>
@@ -240,7 +240,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium flex items-center gap-2 text-indigo-300">
                   <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
-                  {syncDirection === "push" ? "Pushing Local Data to Supabase..." : "Pulling Data from Supabase..."}
+                  {syncDirection === "push" ? "Pushing Local Data to Cloud..." : "Pulling Data from Cloud..."}
                 </span>
                 <span className="font-mono font-medium text-indigo-200">
                   {syncProgress.percentage}%
@@ -373,10 +373,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             <div className="border-2 border-indigo-200/80 hover:border-indigo-400 bg-indigo-50/40 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-all shadow-2xs">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-indigo-900 font-medium text-sm">
-                  <ArrowUpCircle className="w-5 h-5 text-indigo-600" />Push Local <UIArrowRight aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Supabase
+                  <ArrowUpCircle className="w-5 h-5 text-indigo-600" />Push Local <UIArrowRight aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Cloud
                 </div>
                 <p className="text-xs text-charcoal/70 leading-relaxed">
-                  Uploads all new and edited members, attendance, events, and records from this computer up to Supabase Cloud.
+                  Uploads all new and edited members, attendance, events, and records from this computer up to your Cloud Database.
                 </p>
               </div>
 
@@ -387,7 +387,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-indigo-900 hover:bg-indigo-950 text-white font-medium text-xs shadow-md shadow-indigo-950/20 transition-all cursor-pointer disabled:opacity-50 active:scale-98 flex items-center justify-center gap-2"
               >
                 <ArrowUpCircle className="w-4 h-4 text-indigo-300" />
-                <span>Push to Supabase Cloud</span>
+                <span>Push to Cloud</span>
               </button>
             </div>
 
@@ -395,10 +395,10 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             <div className="border border-slate-200 bg-slate-50/50 hover:bg-white rounded-2xl p-5 flex flex-col justify-between space-y-4 transition-all shadow-2xs">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-charcoal font-medium text-sm">
-                  <ArrowDownCircle className="w-5 h-5 text-slate-600" />Pull Supabase <UIArrowRight aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Local
+                  <ArrowDownCircle className="w-5 h-5 text-slate-600" />Pull Cloud <UIArrowRight aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Local
                 </div>
                 <p className="text-xs text-charcoal/70 leading-relaxed">
-                  Downloads all records from Supabase Cloud to this local machine. Ideal when setting up a new Master PC.
+                  Downloads all records from your Cloud Database to this local machine. Ideal when setting up a new Master PC.
                 </p>
               </div>
 
@@ -415,7 +415,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
           </div>
 
-          {/* Collapsible Supabase Connection Configuration */}
+          {/* Collapsible Cloud Connection Configuration */}
           <div className="border border-slate-200/80 rounded-2xl overflow-hidden">
             <button
               type="button"
@@ -424,7 +424,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             >
               <div className="flex items-center gap-2 text-xs font-medium text-charcoal/80 uppercase tracking-wider">
                 <Key className="w-4 h-4 text-indigo-600" />
-                <span>Supabase Cloud Connection String</span>
+                <span>Cloud PostgreSQL Connection String</span>
               </div>
               {showConfig ? <ChevronUp className="w-4 h-4 text-muted" /> : <ChevronDown className="w-4 h-4 text-muted" />}
             </button>
@@ -432,13 +432,13 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
             {showConfig && (
               <div className="p-5 bg-white space-y-4 border-t border-slate-200/80 animate-fade-in">
                 <p className="text-xs text-charcoal/70 leading-relaxed">
-                  Enter your Supabase PostgreSQL <strong>Pooler Connection String (Port 6543)</strong>:
+                  Enter your Cloud PostgreSQL <strong>Connection String</strong> (e.g., Neon, Supabase, Render):
                 </p>
 
                 <div className="space-y-2">
                   <input
                     type="password"
-                    placeholder="postgresql://postgres.xxxx:[PASSWORD]@aws-0-xxxx.pooler.supabase.com:6543/postgres"
+                    placeholder="postgresql://user:[PASSWORD]@your-cloud-host/neondb?sslmode=require"
                     value={cloudUrlInput}
                     onChange={(e) => setCloudUrlInput(e.target.value)}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none"
@@ -509,7 +509,7 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
               </div>
               <div>
                 <h3 className="text-base font-semibold text-charcoal">
-                  {confirmAction === "push" ? "Push Local Data to Supabase Cloud?" : "Pull Data from Supabase Cloud?"}
+                  {confirmAction === "push" ? "Push Local Data to Cloud?" : "Pull Data from Cloud?"}
                 </h3>
                 <p className="text-xs text-muted">
                   {confirmAction === "push" ? "Replicates all local changes to cloud" : "Replaces local data with cloud records"}
@@ -519,8 +519,8 @@ export const CloudSyncModal: React.FC<CloudSyncModalProps> = ({
 
             <p className="text-xs text-charcoal/70 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-200">
               {confirmAction === "push"
-                ? "This will safely upload and update members, attendance records, events, and schedules to your Supabase Cloud Database. No existing data will be lost."
-                : "This will import records from Supabase Cloud into your local computer database. Are you sure you want to proceed?"}
+                ? "This will safely upload and update members, attendance records, events, and schedules to your Cloud Database. No existing data will be lost."
+                : "This will import records from your Cloud Database into your local computer database. Are you sure you want to proceed?"}
             </p>
 
             <div data-modal-footer className="flex items-center justify-end gap-2.5 pt-2">

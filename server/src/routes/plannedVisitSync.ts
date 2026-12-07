@@ -6,7 +6,8 @@ const router=Router();
 const responseOpen=(res:Response)=>!res.headersSent&&!res.writableEnded&&!res.destroyed;
 const send=(res:Response,body:unknown)=>{if(responseOpen(res))res.json(body);};
 const handle=(fn:RequestHandler):RequestHandler=>(req,res,next)=>Promise.resolve().then(()=>fn(req,res,next)).catch(e=>{
- if(responseOpen(res))res.status(e instanceof SyncError?e.status:503).json({error:e instanceof SyncError?e.message:'Visit synchronization unavailable; recheck durable status before retrying.'});
+ const status=e instanceof SyncError?e.status:503;
+ if(responseOpen(res))res.status(status===401&&e instanceof SyncError&&e.message.startsWith('Reconnect required')?409:status).json({error:e instanceof SyncError?e.message:'Visit synchronization unavailable; recheck durable status before retrying.'});
 });
 router.use(authMiddleware,requireRoles('Admin','Pastor'));
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});

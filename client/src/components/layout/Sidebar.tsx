@@ -270,7 +270,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
       {/* Sidebar / Off-canvas drawer (Front Full-Height Column) */}
       <aside data-guide="navigation" data-collapsed={isCollapsed} className={`shared-layout-sidebar
         fixed md:sticky top-0 left-0 z-50 md:z-30
-        h-screen
+        h-full
         bg-white border-r border-indigo-100 flex flex-col shadow-2xl md:shadow-xs
         overflow-hidden shrink-0 transition-[width,transform] duration-[240ms] ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none
         ${isOpen ? "translate-x-0 w-72" : "-translate-x-full md:translate-x-0"}

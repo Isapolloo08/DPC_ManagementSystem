@@ -217,7 +217,7 @@ async function dispatch(eventType: NotificationEventType, payload: NotifyPayload
   }
 
   if (queuedEmails > 0) {
-    void processEmailOutbox();
+    void processEmailOutbox(true);
   }
 }
 

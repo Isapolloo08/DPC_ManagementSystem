@@ -52,7 +52,7 @@ export function useDialogFocus(ref: RefObject<HTMLDivElement | null>, onClose: (
         document.documentElement.style.overflow = scrollLock.root;
         scrollLock = null;
       }
-      if (wasTop && trigger?.isConnected) trigger.focus();
+      if (wasTop && trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [ref]);
 }

@@ -167,8 +167,10 @@ async function performRequest<T>(endpoint: string, options: RequestInit, maxRetr
         // 1. Handle 401 Session Expiration
         if (res.status === 401 && typeof window !== "undefined") {
           const currentToken = localStorage.getItem("chms_token");
+          const isOnlineSyncReconnect = typeof data?.error === "string" && data.error.startsWith("Reconnect required");
           if (
             currentToken &&
+            !isOnlineSyncReconnect &&
             !endpoint.includes("/auth/login") &&
             !endpoint.includes("/auth/register") &&
             !endpoint.includes("/auth/setup-status") &&

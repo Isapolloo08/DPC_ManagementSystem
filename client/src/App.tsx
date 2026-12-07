@@ -175,8 +175,12 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
     }
   };
 
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   return (
-    <div className="h-screen overflow-hidden bg-[var(--bg)] flex selection:bg-amber selection:text-white">
+    <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-[var(--bg)] flex selection:bg-amber selection:text-white">
       {/* Sidebar in the front (full-height left column) */}
       <Sidebar
         currentTab={currentTab}
@@ -187,7 +191,7 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
       />
 
       {/* Main Workspace Column */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Pinned Top Navigation Bar */}
         <div className="shrink-0 z-40">
           <Navbar

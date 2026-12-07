@@ -214,7 +214,7 @@ function SystemConfigurationDialog({ onClose, onConfigSaved }: Props) {
         <div className="pt-4 space-y-3">
           <p className="ui-help">Currently saved connection. Changes above take effect after saving.</p>
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted mb-1">Current API address</p><code className="text-xs break-all select-text">{getApiBase()}</code></div>{copyButton(getApiBase(), "current API address")}</div>
-          <p className="ui-help">Supabase sync creates an offsite copy of your data. It is managed separately from this server connection.</p>
+          <p className="ui-help">Cloud sync creates an offsite copy of your data. It is managed separately from this server connection.</p>
           <Button size="sm" disabled={busy} onClick={() => setCloudOpen(true)}><Cloud aria-hidden="true" className="w-4 h-4" />Open cloud sync</Button>
         </div>
       </details>

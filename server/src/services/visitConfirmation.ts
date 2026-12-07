@@ -31,29 +31,153 @@ function escapeHtml(value: string) {
 
 export function visitConfirmationEmail(data: VisitDetails, receipt: VisitReceiptRow) {
   const followUp = visitFollowUp(data.visit_date, receipt.created_at);
-  const managementUrl=visitManagementUrl(receipt.management_token);
+  const managementUrl = visitManagementUrl(receipt.management_token);
+  const formattedDate = formatVisitDate(data.visit_date);
+  const childrenNote = data.bringing_children
+    ? (data.child_age_groups.length ? ` · Children: ${escapeHtml(data.child_age_groups.join(', '))}` : ' · Bringing children')
+    : '';
   return {
-    subject: `Your Sunday visit to DPC · ${formatVisitDate(data.visit_date)}`,
-    html: `<div style="font-family:Arial,sans-serif;line-height:1.7;color:#18303c;max-width:560px;margin:auto">
-      <p style="color:#916b2b;font-size:12px;letter-spacing:2px">YOUR FIRST SUNDAY</p>
-      <h1>We look forward to welcoming you.</h1>
-      <p>Hello ${escapeHtml(data.full_name)},</p>
-      <p>We’ve received your visit plan for Daet Presbyterian Church.</p>
-      <h2>Your Sunday visit</h2>
-      <p><strong>${formatVisitDate(data.visit_date)}</strong><br>Sunday worship: 10:00 AM–11:30 AM (Philippine time)<br>Arrive around 9:30 AM so our greeters can help you settle in.</p>
-      <p>Purok 2, Brgy. Cobangbang, Daet, Camarines Norte. In front of Bicol CATV, near Mary’s Bright Montessori.</p>
-      <p><a href="https://maps.google.com/?q=14.108300,122.959450">Open directions to DPC</a></p>
-      ${managementUrl ? `<h2>Confirm or update your visit</h2>
-      <p>Open your personal visit link to confirm your attendance, cancel your visit, or choose another Sunday.</p>
-      <p><a href="${escapeHtml(managementUrl)}" style="display:inline-block;padding:12px 20px;background:#18303c;color:#ffffff;text-decoration:none;border-radius:6px">Confirm, cancel or reschedule your visit</a></p>
-      <p>If the button does not open, copy and paste this link into your browser:<br><a href="${escapeHtml(managementUrl)}" style="overflow-wrap:anywhere;word-break:break-all">${escapeHtml(managementUrl)}</a></p>
-      <p style="font-size:12px">Keep this personal link private; anyone with it can update your visit.</p>` : ''}
-      <h2>When to expect a follow-up</h2>
-      <p>${escapeHtml(followUp.message)}</p>
-      <p>No registration is needed to attend. Come as you are; there’s a seat for you.</p>
-      <p style="font-size:12px">Reference: ${escapeHtml(receipt.receipt_id)}</p>
-      <p>Daet Presbyterian Church</p>
-    </div>`,
+    subject: `Your Sunday visit to DPC · ${formattedDate}`,
+    html: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Your Sunday visit to Daet Presbyterian Church</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1d2939;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f6f9;padding:28px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background-color:#ffffff;border:1px solid #e4e7ec;border-radius:12px;overflow:hidden;">
+          <!-- Header -->
+          <tr>
+            <td style="background-color:#1b2a4a;padding:28px 32px 24px 32px;border-bottom:3px solid #c99738;">
+              <p style="margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:1.8px;text-transform:uppercase;color:#e5c17b;">
+                Daet Presbyterian Church &middot; Your First Sunday
+              </p>
+              <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:700;color:#ffffff;">
+                We look forward to welcoming you.
+              </h1>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:28px 32px 24px 32px;">
+              <p style="margin:0 0 12px 0;font-size:15px;line-height:1.65;color:#1d2939;">
+                Hello <strong>${escapeHtml(data.full_name)}</strong>,
+              </p>
+              <p style="margin:0 0 24px 0;font-size:15px;line-height:1.65;color:#475467;">
+                We’ve received your visit plan for Daet Presbyterian Church. Here are the details to help you prepare for Sunday.
+              </p>
+
+              <!-- Visit Details Card -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f8fafc;border:1px solid #e4e7ec;border-left:3px solid #c99738;border-radius:8px;margin-bottom:24px;">
+                <tr>
+                  <td style="padding:18px 20px;">
+                    <p style="margin:0 0 14px 0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#1b2a4a;">
+                      Your Sunday Visit
+                    </p>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:1.6;color:#344054;">
+                      <tr>
+                        <td valign="top" style="width:96px;padding:0 12px 10px 0;font-weight:600;color:#667085;">Date</td>
+                        <td valign="top" style="padding:0 0 10px 0;font-weight:700;color:#101828;">${formattedDate}</td>
+                      </tr>
+                      <tr>
+                        <td valign="top" style="width:96px;padding:0 12px 10px 0;font-weight:600;color:#667085;">Worship</td>
+                        <td valign="top" style="padding:0 0 10px 0;color:#1d2939;">
+                          10:00 AM–11:30 AM (Philippine time)<br>
+                          <span style="font-size:13px;color:#475467;">Arrive around 9:30 AM so our greeters can help you settle in.</span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td valign="top" style="width:96px;padding:0 12px 10px 0;font-weight:600;color:#667085;">Guests</td>
+                        <td valign="top" style="padding:0 0 10px 0;color:#1d2939;">${escapeHtml(data.party)}${childrenNote}</td>
+                      </tr>
+                      <tr>
+                        <td valign="top" style="width:96px;padding:0 12px 0 0;font-weight:600;color:#667085;">Location</td>
+                        <td valign="top" style="padding:0;color:#1d2939;">
+                          Purok 2, Brgy. Cobangbang, Daet, Camarines Norte<br>
+                          <span style="font-size:13px;color:#475467;">In front of Bicol CATV, near Mary’s Bright Montessori.</span><br>
+                          <a href="https://maps.google.com/?q=14.108300,122.959450" style="display:inline-block;margin-top:6px;font-size:13px;font-weight:600;color:#1b2a4a;text-decoration:underline;">Open directions to DPC</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              ${managementUrl ? `<!-- Manage Visit Section -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
+                <tr>
+                  <td>
+                    <h2 style="margin:0 0 8px 0;font-size:16px;font-weight:700;color:#101828;">
+                      Confirm or update your visit
+                    </h2>
+                    <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#475467;">
+                      Use your personal visit link anytime to confirm your attendance, cancel your visit, or choose another Sunday.
+                    </p>
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:16px;">
+                      <tr>
+                        <td style="border-radius:8px;background-color:#1b2a4a;">
+                          <a href="${escapeHtml(managementUrl)}" style="display:inline-block;padding:13px 22px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
+                            Confirm, cancel or reschedule your visit
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    <div style="background-color:#f8fafc;border:1px solid #eaecf0;border-radius:8px;padding:12px 14px;">
+                      <p style="margin:0 0 6px 0;font-size:12px;color:#667085;">
+                        If the button does not open, copy and paste this link into your browser:
+                      </p>
+                      <p style="margin:0 0 8px 0;font-size:12px;line-height:1.5;word-break:break-all;overflow-wrap:anywhere;">
+                        <a href="${escapeHtml(managementUrl)}" style="color:#1b2a4a;text-decoration:underline;">${escapeHtml(managementUrl)}</a>
+                      </p>
+                      <p style="margin:0;font-size:11px;color:#667085;">
+                        Keep this personal link private; anyone with it can update your visit.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              </table>` : ''}
+
+              <!-- Follow-up Section -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #eaecf0;padding-top:20px;">
+                <tr>
+                  <td style="padding-top:20px;">
+                    <h2 style="margin:0 0 8px 0;font-size:15px;font-weight:700;color:#101828;">
+                      When to expect a follow-up
+                    </h2>
+                    <p style="margin:0 0 12px 0;font-size:14px;line-height:1.65;color:#475467;">
+                      ${escapeHtml(followUp.message)}
+                    </p>
+                    <p style="margin:0;font-size:14px;line-height:1.65;color:#344054;font-weight:500;">
+                      No registration is needed to attend. Come as you are; there’s a seat for you.
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#f8fafc;border-top:1px solid #eaecf0;padding:18px 32px;">
+              <p style="margin:0 0 4px 0;font-size:13px;font-weight:600;color:#1b2a4a;">
+                Daet Presbyterian Church
+              </p>
+              <p style="margin:0;font-size:12px;color:#667085;">
+                Reference: ${escapeHtml(receipt.receipt_id)}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
   };
 }
 
