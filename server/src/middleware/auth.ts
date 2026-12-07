@@ -35,8 +35,9 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
     const payload = jwt.verify(token, JWT_SECRET) as { id: number };
 
     // Fetch full user state including role and assigned ministries from PostgreSQL
-    const userRow = await db.get(`
-      SELECT u.id, u.name, u.username, u.email, u.role_id, r.name as role_name
+    const userRow = await db.get<any>(`
+      SELECT u.id, u.name, u.username, u.email, u.role_id, r.name as role_name,
+             COALESCE((SELECT ARRAY_AGG(um.ministry_id) FROM user_ministries um WHERE um.user_id = u.id), ARRAY[]::int[]) AS ministry_ids
       FROM users u
       JOIN roles r ON u.role_id = r.id
       WHERE u.id = $1
@@ -46,10 +47,6 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
       return res.status(401).json({ error: "User no longer exists" });
     }
 
-    const ministryRows = await db.all<{ ministry_id: number }>(`
-      SELECT ministry_id FROM user_ministries WHERE user_id = $1
-    `, [payload.id]);
-
     req.user = {
       id: userRow.id,
       name: userRow.name,
@@ -57,7 +54,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
       email: userRow.email,
       role_id: userRow.role_id,
       role_name: userRow.role_name,
-      ministry_ids: ministryRows.map(m => m.ministry_id)
+      ministry_ids: Array.isArray(userRow.ministry_ids) ? userRow.ministry_ids.map(Number) : []
     };
 
     next();

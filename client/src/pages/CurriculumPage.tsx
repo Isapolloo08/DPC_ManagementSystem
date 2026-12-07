@@ -51,6 +51,7 @@ export const CurriculumPage: React.FC = () => {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [isInspectorOpen, setIsInspectorOpen] = useState(true);
   const [detailGroupTab, setDetailGroupTab] = useState<"all" | "completed" | "ongoing" | "merged">("all");
+  const [detailGroupsLimit, setDetailGroupsLimit] = useState(25);
   const [isStudyTopicModalOpen, setIsStudyTopicModalOpen] = useState(false);
   const [editingStudyTopic, setEditingStudyTopic] = useState<StudyTopic | null>(null);
   const [deleteConfirmTopic, setDeleteConfirmTopic] = useState<StudyTopic | null>(null);
@@ -113,6 +114,7 @@ export const CurriculumPage: React.FC = () => {
     setSelectedDetailTopic(topic);
     setTopicDetailData(null);
     setDetailGroupTab("all");
+    setDetailGroupsLimit(25);
     setLoadingDetail(true);
     try {
       const res = await api.getStudyTopic(topic.id);
@@ -157,6 +159,11 @@ export const CurriculumPage: React.FC = () => {
     const counts = topic.group_counts || { active: activeGroups.length, completed: completedGroups.length, ongoing: ongoingGroups.length, merged: mergedGroups.length };
     return { activeGroups, completedGroups, ongoingGroups, mergedGroups, matchedGroups, counts };
   };
+
+  const selectedTopicGroups = useMemo(() => {
+    if (!selectedDetailTopic) return null;
+    return getGroupsForTopic(selectedDetailTopic);
+  }, [selectedDetailTopic, topicDetailData, allGroups]);
 
   const handleOpenModal = (topic?: StudyTopic) => {
     if (topic) {
@@ -459,9 +466,9 @@ export const CurriculumPage: React.FC = () => {
         </div>
 
         {/* Right Side: Group Status Inspector & Book Details Panel */}
-        {selectedDetailTopic && isInspectorOpen && (() => {
+        {selectedDetailTopic && isInspectorOpen && selectedTopicGroups && (() => {
           const topicData = selectedDetailTopic;
-          const { activeGroups, completedGroups, ongoingGroups, mergedGroups, matchedGroups } = getGroupsForTopic(topicData);
+          const { activeGroups, completedGroups, ongoingGroups, mergedGroups } = selectedTopicGroups;
 
           const displayedGroups = detailGroupTab === "completed"
             ? completedGroups
@@ -470,6 +477,7 @@ export const CurriculumPage: React.FC = () => {
               : detailGroupTab === "merged"
                 ? mergedGroups
                 : activeGroups;
+          const visibleDetailGroups = displayedGroups.slice(0, detailGroupsLimit);
 
           return (
             <>
@@ -539,7 +547,7 @@ export const CurriculumPage: React.FC = () => {
                       {/* Active includes ongoing and done groups; merged archives remain separate. */}
                       <div className="curriculum-group-tabs flex items-center gap-1 flex-wrap" aria-label="Filter study groups">
                         <button
-                          onClick={() => setDetailGroupTab("all")}
+                          onClick={() => { setDetailGroupTab("all"); setDetailGroupsLimit(25); }}
                           aria-pressed={detailGroupTab === "all"}
                           title="All non-merged groups studying this book, including ongoing and completed groups. Merged archives have a separate tab."
                           className={`px-2.5 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${detailGroupTab === "all" ? "bg-white text-indigo-900 shadow-2xs" : "text-muted hover:text-charcoal"
@@ -548,7 +556,7 @@ export const CurriculumPage: React.FC = () => {
                           Active ({activeGroups.length})
                         </button>
                         <button
-                          onClick={() => setDetailGroupTab("ongoing")}
+                          onClick={() => { setDetailGroupTab("ongoing"); setDetailGroupsLimit(25); }}
                           aria-pressed={detailGroupTab === "ongoing"}
                           className={`px-2.5 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${detailGroupTab === "ongoing" ? "bg-white text-amber-800 shadow-2xs" : "text-muted hover:text-charcoal"
                             }`}
@@ -556,7 +564,7 @@ export const CurriculumPage: React.FC = () => {
                           Ongoing ({ongoingGroups.length})
                         </button>
                         <button
-                          onClick={() => setDetailGroupTab("completed")}
+                          onClick={() => { setDetailGroupTab("completed"); setDetailGroupsLimit(25); }}
                           aria-pressed={detailGroupTab === "completed"}
                           className={`px-2.5 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${detailGroupTab === "completed" ? "bg-white text-emerald-800 shadow-2xs" : "text-muted hover:text-charcoal"
                             }`}
@@ -565,7 +573,7 @@ export const CurriculumPage: React.FC = () => {
                         </button>
                         {mergedGroups.length > 0 && (
                           <button
-                            onClick={() => setDetailGroupTab("merged")}
+                            onClick={() => { setDetailGroupTab("merged"); setDetailGroupsLimit(25); }}
                             aria-pressed={detailGroupTab === "merged"}
                             className={`px-2.5 py-1 rounded-lg text-[12px] font-medium transition-all cursor-pointer ${detailGroupTab === "merged" ? "bg-white text-purple-900 shadow-2xs" : "text-purple-700/80 hover:text-purple-900"
                               }`}
@@ -595,9 +603,9 @@ export const CurriculumPage: React.FC = () => {
                       </div>
                     ) : (
                       <div className="space-y-2.5">
-                        {displayedGroups.map((grp) => {
+                        {visibleDetailGroups.map((grp) => {
                           const isMerged = grp.status === "merged";
-                          const isGroupDone = !isMerged && completedGroups.some((cg) => cg.id === grp.id);
+                          const isGroupDone = !isMerged && grp.progress_stage === "completed";
                           const hasSourceMerge = !isMerged && Boolean(grp.source_group_names);
 
                           return (
@@ -678,6 +686,17 @@ export const CurriculumPage: React.FC = () => {
                             </div>
                           );
                         })}
+                        {displayedGroups.length > detailGroupsLimit && (
+                          <div className="pt-2 text-center">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setDetailGroupsLimit((n) => n + 25)}
+                            >
+                              Show 25 more ({visibleDetailGroups.length} of {displayedGroups.length})
+                            </Button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

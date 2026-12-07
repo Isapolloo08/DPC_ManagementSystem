@@ -1315,3 +1315,98 @@ export interface BackupStorageResponse {
   budgetBytes: number | null;
   updatedAt: string;
 }
+
+
+// Ministry & Event Plans
+export type PlanType = "event" | "ministry";
+export type PlanStatus = "planning" | "published" | "in_progress" | "completed" | "archived";
+export type PlanTaskStatus = "todo" | "in_progress" | "done";
+export type PlanNeedStatus = "needed" | "acquired" | "ready";
+
+export interface MinistryPlan {
+  id: number;
+  title: string;
+  description: string;
+  plan_type: PlanType;
+  status: PlanStatus;
+  ministry_id: number | null;
+  ministry_name?: string | null;
+  ministry_color?: string | null;
+  event_id: number | null;
+  event_title?: string | null;
+  event_start_time?: string | null;
+  target_date: string | null;
+  location: string;
+  published_at: string | null;
+  published_by: number | null;
+  publisher_name?: string | null;
+  created_by: number | null;
+  creator_name?: string | null;
+  created_at: string;
+  updated_at: string;
+  tasks_total: number;
+  tasks_done: number;
+  needs_total: number;
+  needs_ready: number;
+}
+
+export interface PlanTask {
+  id: number;
+  plan_id: number;
+  title: string;
+  notes: string;
+  assignee_user_id: number | null;
+  assignee_user_ids?: number[];
+  assignee_member_id: number | null;
+  assignee_name: string;
+  assignee_display: string;
+  due_date: string | null;
+  status: PlanTaskStatus;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanNeed {
+  id: number;
+  plan_id: number;
+  item_name: string;
+  quantity: string;
+  status: PlanNeedStatus;
+  assigned_to: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanDetail extends MinistryPlan {
+  can_manage: boolean;
+  tasks: PlanTask[];
+  needs: PlanNeed[];
+}
+
+export interface UpcomingPlanTask {
+  id: number;
+  plan_id: number;
+  title: string;
+  notes: string;
+  assignee_user_id: number | null;
+  assignee_user_ids?: number[];
+  assignee_member_id: number | null;
+  assignee_display: string;
+  due_date: string | null;
+  status: PlanTaskStatus;
+  plan_title: string;
+  plan_type: PlanType;
+  plan_status: PlanStatus;
+  ministry_name?: string | null;
+  can_manage?: boolean;
+}
+
+export interface PlanVolunteer {
+  id: number;
+  name: string;
+  username?: string | null;
+  email?: string | null;
+  ministry_names?: string | null;
+}

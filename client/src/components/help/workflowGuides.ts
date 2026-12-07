@@ -372,6 +372,9 @@ const tours: Record<Exclude<NavTab, "leader-dashboard">, GuideStep[]> = {
     s("Set up a roster team", "washing-new", "Managers can choose roster sources, assign a leader, set order, and save responsibilities.", { roles: managers }),
   ],
   events: workflow("calendar-explore"),
+  plans: [
+    s("Review plans and status filters", "workspace", "Filter by Planning, Published, In Progress, or Completed, and inspect upcoming volunteer tasks at the top."),
+  ],
   sundaycycle: [
     s("Choose the celebration year", "celebration-year", "Choose the year you need; recurring celebrations are resolved for that year's dates."),
     s("Filter recurring and one-time events", "celebration-type-filter", "Choose recurring, one-time, or all events and use the quarter filter for a narrower list."),

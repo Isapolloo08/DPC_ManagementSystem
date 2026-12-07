@@ -34,8 +34,8 @@ for(const role of ['Admin','Pastor'])test(`${role} previews without import and p
  expect(new Set(previews).size).toBe(10);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:info.outputPath('online-visits.png'),fullPage:true});
- await panel.getByRole('button',{name:'Preview',exact:true}).first().click();await expect(panel.getByRole('heading',{name:'Online Visitor'})).toBeVisible();expect(pulls).toHaveLength(0);
- await panel.getByRole('button',{name:'Close preview'}).click();
+ await panel.getByRole('button',{name:'Preview',exact:true}).first().click();const previewDrawer=page.getByRole('article',{name:'Online visit preview'});await expect(previewDrawer.getByRole('heading',{name:'Online Visitor'})).toBeVisible();expect(pulls).toHaveLength(0);
+ await previewDrawer.getByRole('button',{name:'Close preview'}).first().click();
  await panel.getByRole('button',{name:'Next online visits page'}).click();await expect(panel.getByText('Page 2 of 4')).toBeVisible();
  await expect(panel.getByRole('table').getByText('Online Visitor',{exact:true})).toHaveCount(10);
  expect(new Set(previews).size).toBe(20);expect(pulls).toHaveLength(0);

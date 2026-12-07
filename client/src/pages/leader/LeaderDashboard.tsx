@@ -644,12 +644,6 @@ export const LeaderDashboard: React.FC<LeaderDashboardProps> = ({
                         4/4 Attended • 100%
                       </span>
                       <button
-                        className="p-1.5 text-muted hover:text-indigo hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors"
-                        title="Call Disciple"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </button>
-                      <button
                         onClick={() => onNavigateTab("members")}
                         className="p-1.5 text-muted hover:text-charcoal hover:bg-gray-100 rounded-lg cursor-pointer"
                       >

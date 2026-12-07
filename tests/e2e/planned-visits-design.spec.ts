@@ -56,11 +56,11 @@ for (const theme of ['light', 'dark']) {
       await page.screenshot({ path: info.outputPath(`visit-details-${theme}-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true });
       await details.getByRole('button', { name: 'Close details' }).click();
       const filters = page.getByRole('region', { name: 'Visit filters' });
-      await filters.getByLabel('Filter visits by status', { exact: true }).selectOption('Visited');
+      await filters.getByRole('button', { name: 'Visited', exact: true }).click();
       await expect(page.locator(mobile ? '.visit-mobile-card' : '.visit-table tbody tr')).toHaveCount(1);
       await filters.getByLabel('Filter visits by date', { exact: true }).fill('2026-10-12');
       await expect(page.getByText('No planned visits match these filters.', { exact: true })).toBeVisible();
-      await filters.getByRole('button', { name: 'Reset / refresh' }).click();
+      await filters.getByRole('button', { name: 'Clear filters' }).click();
       await expect(page.locator(mobile ? '.visit-mobile-card' : '.visit-table tbody tr')).toHaveCount(4);
       await expect(page.getByLabel('planned visits rows per page')).toHaveValue('20');
       expect(errors).toEqual([]); expect(writes).toEqual([]);

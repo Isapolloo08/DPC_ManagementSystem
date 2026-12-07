@@ -62,6 +62,7 @@ const readMessages: Record<string, string> = {
   dishwashing: "Loading dishwashing schedules…",
   services: "Loading services…",
   "planned-visits": "Loading planned visits…",
+  plans: "Loading plans & tasks…",
   "planned-visit-sync": "Checking online visits…",
   "invitation-sync": "Checking online submissions…",
   "bible-reading": "Loading Bible reading progress…",
@@ -96,6 +97,7 @@ export function requestActivity(endpoint: string, method = "GET"): ActiveOperati
   else if (path === "/invitation-sync/inspect" || path === "/invitation-sync/verify-event/inspect") { message = "Inspecting online connection…"; priority = 0; }
   else if (path === "/invitation-sync/pair" || path === "/invitation-sync/verify-event/confirm") message = "Saving online connection…";
   else if (path === "/invitation-sync/pull") message = "Importing online submissions…";
+  else if (/\/plans\/\d+\/publish$/.test(path)) message = "Publishing plan…";
   else if (verb === "DELETE" || path === "/backup/delete-by-year") message = "Deleting records…";
   else if (/\/export(?:[/.]|$)/.test(path)) message = "Preparing export…";
   else if (/\/import(?:[/-]|$)/.test(path)) message = "Importing records…";

@@ -256,10 +256,11 @@ export const api = {
     if (!res.ok) throw new Error("Unable to export audit records.");
     return res.blob();
   }),
-  getPlannedVisits: (filters: { page: number; limit?: number; status: string; visit_date: string }) => {
+  getPlannedVisits: (filters: { page: number; limit?: number; status: string; visit_date: string; search?: string }) => {
     const query = new URLSearchParams({ page: String(filters.page), limit: String(filters.limit || 20) });
     if (filters.status) query.set('status', filters.status);
     if (filters.visit_date) query.set('visit_date', filters.visit_date);
+    if (filters.search) query.set('search', filters.search);
     return request<{ items: PlannedVisitSummary[]; total: number; page: number; totalPages: number }>(`/planned-visits?${query}`);
   },
   getPlannedVisit: (id: number) => request<PlannedVisit>(`/planned-visits/${id}`),
@@ -600,7 +601,7 @@ export const api = {
   verifyInvitationEvent: (body:{event_identity:string;event_id:number;local_identity:string;local_fingerprint:string;source:string;fingerprint:string;confirm_same_event:boolean}) => request<{event_id:number;verified_links:number;unmatched_online_links:number;state:InvitationSyncState}>('/invitation-sync/verify-event/confirm',{method:'POST',body:JSON.stringify(body)},0),
   refreshInvitationSync: () => request<InvitationSyncState>('/invitation-sync/refresh',{method:'POST',body:'{}'},0).then(checkedSyncState),
   inspectInvitationSource: (body:{url:string;username:string;password:string}) => request<{source:string;origin:string}>('/invitation-sync/inspect',{method:'POST',body:JSON.stringify(body)},0),
-  pairInvitationSource: (body:{url:string;username:string;password:string;expected_source:string}) => request<InvitationSyncState>('/invitation-sync/pair',{method:'POST',body:JSON.stringify(body)},0),
+  pairInvitationSource: (body:{url:string;username:string;password:string;expected_source:string;replace_source?:boolean}) => request<InvitationSyncState>('/invitation-sync/pair',{method:'POST',body:JSON.stringify(body)},0),
   previewOnlineSubmission: (submission:string) => request<SubmissionPreview>('/invitation-sync/preview',{method:'POST',body:JSON.stringify({submission})},0),
   pullOnlineSubmissions: (event_id:number,submissions:string[]) => request<{results:PullOutcome[];unprocessed:string[]}>('/invitation-sync/pull',{method:'POST',body:JSON.stringify({event_id,submissions})},0),
   getInvitationEvent: (id:number) => request<EventItem>(`/events/${id}`),
@@ -1194,5 +1195,48 @@ export const api = {
     request<{ success: boolean; message: string; stats?: { present: number; absent: number } }>(`/events/${eventId}/attendance/batch-mark`, {
       method: "POST",
       body: JSON.stringify(data)
-    })
+    }),
+
+  // Ministry & Event Plans
+  getPlans: (filters: { status?: string; plan_type?: string; ministry_id?: string; event_id?: number; search?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (filters.status) q.set("status", filters.status);
+    if (filters.plan_type) q.set("plan_type", filters.plan_type);
+    if (filters.ministry_id) q.set("ministry_id", filters.ministry_id);
+    if (filters.event_id) q.set("event_id", String(filters.event_id));
+    if (filters.search) q.set("search", filters.search);
+    const qs = q.toString() ? `?${q.toString()}` : "";
+    return request<{ items: import("./types").MinistryPlan[] }>(`/plans${qs}`);
+  },
+  getUpcomingPlanTasks: () =>
+    request<{ items: import("./types").UpcomingPlanTask[] }>("/plans/upcoming-tasks"),
+  getPlanVolunteers: (params?: { ministry_id?: number | null; search?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.ministry_id) q.set("ministry_id", String(params.ministry_id));
+    if (params?.search) q.set("search", params.search);
+    const qs = q.toString();
+    return request<{ items: import("./types").PlanVolunteer[] }>(`/plans/volunteers${qs ? `?${qs}` : ""}`);
+  },
+  getPlan: (id: number) =>
+    request<import("./types").PlanDetail>(`/plans/${id}`),
+  createPlan: (body: { title: string; description?: string; plan_type: "event" | "ministry"; ministry_id?: number | null; event_id?: number | null; target_date?: string | null; location?: string }) =>
+    request<import("./types").MinistryPlan>("/plans", { method: "POST", body: JSON.stringify(body) }),
+  updatePlan: (id: number, body: Partial<{ title: string; description: string; plan_type: "event" | "ministry"; status: string; ministry_id: number | null; event_id: number | null; target_date: string | null; location: string }>) =>
+    request<import("./types").MinistryPlan>(`/plans/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  publishPlan: (id: number, body: { publish_to_calendar?: boolean; start_time?: string; end_time?: string | null; location?: string } = {}) =>
+    request<import("./types").MinistryPlan>(`/plans/${id}/publish`, { method: "POST", body: JSON.stringify(body) }),
+  deletePlan: (id: number) =>
+    request<{ message: string }>(`/plans/${id}`, { method: "DELETE" }),
+  createPlanTask: (planId: number, body: { title: string; notes?: string; assignee_user_id?: number | null; assignee_user_ids?: number[]; assignee_member_id?: number | null; assignee_name?: string; due_date?: string | null; status?: string }) =>
+    request<import("./types").PlanTask>(`/plans/${planId}/tasks`, { method: "POST", body: JSON.stringify(body) }),
+  updatePlanTask: (planId: number, taskId: number, body: Partial<{ title: string; notes: string; assignee_user_id: number | null; assignee_user_ids: number[]; assignee_member_id: number | null; assignee_name: string; due_date: string | null; status: string }>) =>
+    request<import("./types").PlanTask>(`/plans/${planId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePlanTask: (planId: number, taskId: number) =>
+    request<{ message: string }>(`/plans/${planId}/tasks/${taskId}`, { method: "DELETE" }),
+  createPlanNeed: (planId: number, body: { item_name: string; quantity?: string; status?: string; assigned_to?: string; notes?: string }) =>
+    request<import("./types").PlanNeed>(`/plans/${planId}/needs`, { method: "POST", body: JSON.stringify(body) }),
+  updatePlanNeed: (planId: number, needId: number, body: Partial<{ item_name: string; quantity: string; status: string; assigned_to: string; notes: string }>) =>
+    request<import("./types").PlanNeed>(`/plans/${planId}/needs/${needId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deletePlanNeed: (planId: number, needId: number) =>
+    request<{ message: string }>(`/plans/${planId}/needs/${needId}`, { method: "DELETE" }),
 };

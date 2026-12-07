@@ -143,49 +143,89 @@ export const LeaderPortalPage: React.FC<LeaderPortalPageProps> = ({
 
   // Real-time synchronization
   useSocketEvent("groups:changed", () => loadLeaderData());
-  useSocketEvent("members:changed", () => loadLeaderData());
-  useSocketEvent("communications:changed", () => loadLeaderData());
-  useSocketEvent("study_topics:changed", () => loadLeaderData());
-  useSocketEvent("attendance:changed", () => loadLeaderData());
-  useSocketEvent("duty:changed", () => loadLeaderData());
-  useSocketEvent("dishwashing:changed", () => loadLeaderData());
+  useSocketEvent("members:changed", () => {
+    if (isAddDiscipleModalOpen) void loadEligibleMembers();
+  });
+  useSocketEvent("communications:changed", () => {
+    if (myGroups.length > 0) void loadSupportingData(myGroups);
+  });
+  useSocketEvent("study_topics:changed", () => {
+    if (myGroups.length > 0) void loadSupportingData(myGroups);
+  });
+  useSocketEvent("attendance:changed", () => {
+    if (myGroups.length > 0) loadLeaderData();
+  });
+  useSocketEvent("duty:changed", () => {
+    if (myGroups.length > 0) void loadSupportingData(myGroups);
+  });
+  useSocketEvent("dishwashing:changed", () => {
+    if (myGroups.length > 0) void loadSupportingData(myGroups);
+  });
+
+  const loadEligibleMembers = async () => {
+    try {
+      const mems = await api.getMembers({ ministry_id: selectedMinistryId ?? undefined });
+      setAllMembers(mems || []);
+    } catch {
+      setAllMembers([]);
+    }
+  };
+
+  useEffect(() => {
+    if (isAddDiscipleModalOpen && allMembers.length === 0) {
+      void loadEligibleMembers();
+    }
+  }, [isAddDiscipleModalOpen, selectedMinistryId]);
+
+  const loadSupportingData = async (rawGroups: BibleStudyGroup[], requestId?: number) => {
+    const [anns, topics, dishRes] = await Promise.all([
+      api.getAnnouncements(selectedMinistryId ?? undefined).catch(() => []),
+      api.getStudyTopics({ ministry_id: selectedMinistryId ?? undefined }).catch(() => null),
+      api.getDishwashingSchedule({ count: 12 }).catch(() => ({ schedule: [] }))
+    ]);
+    if (requestId !== undefined && requestId !== loadRequest.current) return;
+    setAnnouncements(anns || []);
+    setStudyTopics(topics?.topics || topics?.all || []);
+
+    const userGroupIds = new Set(rawGroups.map(group => group.id));
+    const myDishwashing = (dishRes?.schedule || []).filter((d: SundayDutyScheduleItem) => {
+      if (!d.team) return false;
+      return d.team.biblestudy_group_ids?.some(id => userGroupIds.has(id))
+        || (d.team.biblestudy_group_id != null && userGroupIds.has(d.team.biblestudy_group_id));
+    });
+    setDesignatedDishwashing(myDishwashing);
+  };
 
   const loadLeaderData = async () => {
     const requestId = ++loadRequest.current;
     try {
       setLoading(true);
       setLoadError(null);
-      const [grps, mems, anns, topics, dishRes] = await Promise.all([
-        api.getMyGroups(),
-        api.getMembers({ ministry_id: selectedMinistryId ?? undefined }).catch(() => []),
-        api.getAnnouncements(selectedMinistryId ?? undefined).catch(() => []),
-        api.getStudyTopics({ ministry_id: selectedMinistryId ?? undefined }).catch(() => null),
-        api.getDishwashingSchedule({ count: 12 }).catch(() => ({ schedule: [] }))
-      ]);
-
+      const grps = await api.getMyGroups();
       if (requestId !== loadRequest.current) return;
+
       const rawGroups: BibleStudyGroup[] = grps || [];
       setMyGroups(rawGroups);
       setGroupsUserId(user?.id ?? null);
-      setAllMembers(mems || []);
-      setAnnouncements(anns || []);
-      setStudyTopics(topics?.topics || topics?.all || []);
 
-      const userGroupIds = new Set(rawGroups.map(group => group.id));
-      const myDishwashing = (dishRes?.schedule || []).filter((d: SundayDutyScheduleItem) => {
-        if (!d.team) return false;
-        return d.team.biblestudy_group_ids?.some(id => userGroupIds.has(id))
-          || (d.team.biblestudy_group_id != null && userGroupIds.has(d.team.biblestudy_group_id));
-      });
-      setDesignatedDishwashing(myDishwashing);
+      // If the account has no assigned groups, finish immediately without fetching heavy supporting data.
+      if (rawGroups.length === 0) {
+        setAnnouncements([]);
+        setStudyTopics([]);
+        setDesignatedDishwashing([]);
+        setLoading(false);
+        return;
+      }
 
+      // Render the assigned group immediately while supporting panels hydrate in parallel.
+      setLoading(false);
+      await loadSupportingData(rawGroups, requestId);
     } catch (err: any) {
       if (requestId !== loadRequest.current) return;
       setMyGroups([]);
       setDesignatedDishwashing([]);
       setLoadError("Unable to load your assigned groups. Please try again.");
-    } finally {
-      if (requestId === loadRequest.current) setLoading(false);
+      setLoading(false);
     }
   };
 

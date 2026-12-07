@@ -42,6 +42,8 @@ async function prepare(page: Page, theme = 'dark', options: { empty?: boolean; f
     else if (path.endsWith('/backup/summary')) {
       if (options.failure) { await route.fulfill({ status: 503, json: { error: 'Overview temporarily unavailable' } }); return; }
       json = options.empty ? { ...summary, yearlyBreakdown: [] } : summary;
+    } else if (path.endsWith('/invitation-sync/state')) {
+      json = { state: 'Not paired', source_url: null, source_id: null, receiver: '11111111-1111-4111-8111-111111111111', last_check: null, pending: [] };
     } else if (path.endsWith('/cloud-sync/status')) {
       if (options.cloud === 'unavailable') { await route.fulfill({ status: 503, json: { error: 'Cloud unavailable' } }); return; }
       json = options.cloud === 'offline' ? { ...cloud, connected: false }
@@ -113,7 +115,7 @@ for (const theme of ['light', 'dark']) {
     await restore.getByLabel('Backup JSON file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('invalid-json') });
     await expect(restore).toContainText('not valid JSON');
     await page.keyboard.press('Escape');
-    const danger = workspace.locator('details');
+    const danger = workspace.locator('details', { has: page.locator('[data-guide="backup-purge"]') });
     await danger.locator('summary').focus();
     await page.keyboard.press('Enter');
     await expect(workspace.getByLabel('Year to delete')).toHaveValue('');

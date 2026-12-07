@@ -1,4 +1,5 @@
 import { FilterPanel } from "../components/common/FilterPanel";
+import { Pagination } from "../components/common/Pagination";
 import { StatCard } from "../components/common/StatCard";
 import { PageHeader } from "../components/common/PageHeader";
 import { Button } from "../components/common/Button";
@@ -35,12 +36,27 @@ export const ReportsPage: React.FC = () => {
   const [growthData, setGrowthData] = useState<GrowthInsightsData | null>(null);
   const [birthdaySummary, setBirthdaySummary] = useState<BirthdaySummary | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [groupsPage, setGroupsPage] = useState(1);
+  const [groupsPageSize, setGroupsPageSize] = useState(20);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
+    setGroupsPage(1);
     loadReports();
   }, [selectedMinistryId, coordinatorMinistryId, timeframe]);
+
+  const totalReportGroups = growthData?.groups_list?.length || 0;
+  const paginatedReportGroups = useMemo(() => {
+    const list = growthData?.groups_list || [];
+    const start = (groupsPage - 1) * groupsPageSize;
+    return list.slice(start, start + groupsPageSize);
+  }, [growthData?.groups_list, groupsPage, groupsPageSize]);
+
+  useEffect(() => {
+    const maxPages = Math.max(1, Math.ceil(totalReportGroups / groupsPageSize));
+    if (groupsPage > maxPages) setGroupsPage(maxPages);
+  }, [totalReportGroups, groupsPageSize, groupsPage]);
 
   // Real-time synchronization
   useSocketEvent("attendance:changed", () => loadReports(true));
@@ -450,9 +466,10 @@ export const ReportsPage: React.FC = () => {
             </div>
 
             {/* Groups Grid */}
-            {growthData?.groups_list && growthData.groups_list.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
-                {growthData.groups_list.map((g) => {
+            {totalReportGroups > 0 ? (
+              <div className="space-y-4 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {paginatedReportGroups.map((g) => {
                   const util = g.utilization_rate;
                   return (
                     <div
@@ -495,6 +512,21 @@ export const ReportsPage: React.FC = () => {
                     </div>
                   );
                 })}
+                </div>
+                {totalReportGroups > groupsPageSize && (
+                  <Pagination
+                    label="study groups"
+                    page={groupsPage}
+                    pageSize={groupsPageSize}
+                    total={totalReportGroups}
+                    onPageChange={setGroupsPage}
+                    onPageSizeChange={(size) => {
+                      setGroupsPageSize(size);
+                      setGroupsPage(1);
+                    }}
+                    loading={loading || isRefreshing}
+                  />
+                )}
               </div>
             ) : (
               <div className="p-8 text-center bg-ivory-light rounded-2xl border border-dashed border-gray-300">

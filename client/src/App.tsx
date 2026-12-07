@@ -28,6 +28,7 @@ import { LeaderPortalPage } from "./pages/leader";
 import { ProfilePage } from "./pages/ProfilePage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { PlannedVisitsPage } from "./pages/PlannedVisitsPage";
+import { PlansPage } from "./pages/PlansPage";
 import { EventInvitationPage } from "./pages/EventInvitationPage";
 import { ProfileModal } from "./components/profile/ProfileModal";
 import { SystemConfigurationModal } from "./components/common/SystemConfigurationModal";
@@ -56,7 +57,7 @@ const isTabAllowedForRole = (tab: NavTab, roleName?: string): boolean => {
     case "Volunteer":
       return [
         "dashboard", "biblereading", "attendance", "attendancelog",
-        "duty", "dishwashing", "events", "sundaycycle",
+        "duty", "dishwashing", "events", "plans", "sundaycycle",
         "communications", "profile"
       ].includes(tab);
     case "Member":
@@ -158,6 +159,8 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
         return <DishwashingPage />;
       case "events":
         return <EventsPage onNavigate={navigateToTab} initialInvitationEventId={navigationRefId} onInvitationOpened={()=>setNavigationRefId(null)} />;
+      case "plans":
+        return <PlansPage />;
       case "sundaycycle":
         return <SundayEventsCyclePage />;
       case "communications":

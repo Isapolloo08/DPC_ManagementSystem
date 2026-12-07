@@ -9,6 +9,7 @@ import { RestoreModal } from "./RestoreModal";
 import { BackupModal } from "./BackupModal";
 import { CloudSyncModal } from "../cloud/CloudSyncModal";
 import { StorageUsagePanel } from "./StorageUsagePanel";
+import { InvitationSyncSettings } from "./InvitationSyncSettings";
 import { useAuth } from "../../context/AuthContext";
 
 interface BackupManagementSectionProps {
@@ -103,68 +104,107 @@ export const BackupManagementSection: React.FC<BackupManagementSectionProps> = (
     : cloudSyncStatus?.configured ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-slate-50 text-muted border-slate-200";
 
   return (
-    <section aria-label="Backup and data workspace" className="space-y-5 min-w-0">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div><h2 className="text-xl font-semibold text-indigo-950">Backup & recovery</h2>
-          <p className="text-xs text-muted mt-1">Keep a local copy of your data, or recover from a saved backup.</p></div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted"><Lock aria-hidden="true" className="w-3.5 h-3.5" /> Password authorization</span>
-          <Button size="sm" pending={loading} onClick={() => void loadSummary()} aria-label="Refresh database overview">
-            {!loading && <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />} Refresh
-          </Button>
+    <section aria-label="Backup and data workspace" className="space-y-8 min-w-0">
+      {/* Zone 1: Local Backup & Recovery */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-indigo-950">Backup &amp; recovery</h2>
+            <p className="text-xs text-muted mt-0.5">Keep a local copy of your data, or recover from a saved backup.</p>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted"><Lock aria-hidden="true" className="w-3.5 h-3.5" /> Password authorization</span>
+            <Button size="sm" pending={loading} onClick={() => void loadSummary()} aria-label="Refresh database overview">
+              {!loading && <RefreshCw aria-hidden="true" className="w-3.5 h-3.5" />} Refresh
+            </Button>
+          </div>
+        </div>
+        {loadError && <div role="alert" className="ui-error flex items-start gap-2"><AlertTriangle aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5" /><span>{loadError} {summary ? "Showing the previous overview. Refresh to try again." : "Refresh to try again."}</span></div>}
+
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+          <div className="lg:col-span-3 rounded-2xl border border-indigo-100 bg-white overflow-hidden flex flex-col">
+            <div className="p-5 sm:p-6 flex-1 space-y-5">
+              <div className="flex items-start gap-3">
+                <span className="p-2.5 rounded-xl bg-amber-50 text-amber-700"><Download aria-hidden="true" className="w-5 h-5" /></span>
+                <div><h3 data-guide="backup-create" className="text-base font-semibold text-indigo-950">Create a backup</h3><p className="text-xs text-muted mt-1">Download a JSON file to keep in a secure location.</p></div>
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="backup-scope" className="ui-field">What would you like to back up?</label>
+                <select id="backup-scope" data-guide="backup-scope" className="ui-input" value={containerBackupYear} disabled={!summary || loading} onChange={event => setContainerBackupYear(event.target.value)}>
+                  <option value="all">Full database · all years &amp; tables</option>
+                  {yearlyList.map(row => <option key={row.year} value={row.year}>{row.year} · {row.totalRecords.toLocaleString()} activity records</option>)}
+                </select>
+                <p className="text-xs text-muted" aria-live="polite">{scopeYear === "all" ? "Includes all system tables and settings." : `Includes activity records for ${scopeYear}.`} {scopeCount !== undefined && <span className="text-charcoal font-medium tabular-nums">{scopeCount.toLocaleString()} records</span>}</p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted"><FileJson aria-hidden="true" className="w-4 h-4" /> JSON backup file</span>
+                <Button data-guide="backup-open" variant="primary" disabled={!summary || loading} onClick={() => handleOpenBackupModal(scopeYear)}><Download aria-hidden="true" className="w-4 h-4" /> Create backup <ArrowRight aria-hidden="true" className="w-4 h-4" /></Button>
+              </div>
+            </div>
+            <div className="px-5 sm:px-6 py-3 border-t border-indigo-100 bg-slate-50 flex items-center gap-2 text-xs text-muted"><ShieldCheck aria-hidden="true" className="w-4 h-4 text-sage-600 shrink-0" /> Your account password is required before downloading.</div>
+          </div>
+          <div className="lg:col-span-2 bg-white border border-indigo-100 rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
+            <div className="flex items-start gap-3"><span className="p-2.5 rounded-xl bg-indigo-50 text-indigo"><RotateCcw aria-hidden="true" className="w-5 h-5" /></span>
+              <div><h3 data-guide="backup-restore" className="text-base font-semibold text-indigo-950">Restore from a backup</h3><p className="text-xs text-muted mt-1">Recover records from a previously downloaded JSON file.</p></div>
+            </div>
+            <ul className="text-xs text-muted space-y-2.5 flex-1">
+              <li className="flex items-center gap-2"><Eye aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Preview the file before making changes</li>
+              <li className="flex items-center gap-2"><Database aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Choose to merge or replace existing data</li>
+              <li className="flex items-center gap-2"><Lock aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Confirm with your administrator password</li>
+            </ul>
+            <Button data-guide="restore-open" disabled={!isSuperAdmin} onClick={() => setIsRestoreModalOpen(true)} className="w-full"><UploadCloud aria-hidden="true" className="w-4 h-4" /> {isSuperAdmin ? "Choose backup file" : "Restore · administrators only"}</Button>
+          </div>
         </div>
       </div>
-      {loadError && <div role="alert" className="ui-error flex items-start gap-2"><AlertTriangle aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5" /><span>{loadError} {summary ? "Showing the previous overview. Refresh to try again." : "Refresh to try again."}</span></div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 rounded-2xl border border-indigo-100 bg-white overflow-hidden flex flex-col">
-          <div className="p-5 sm:p-6 flex-1 space-y-5">
+      {/* Zone 2: Cloud & Online Sync (grouped side-by-side) */}
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-indigo-950">Cloud &amp; online sync</h2>
+          <p className="text-xs text-muted mt-0.5">Replicate your database offsite and pair with the public online forms server.</p>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div className="bg-white border border-indigo-100 rounded-2xl p-5 flex flex-col justify-between gap-4">
             <div className="flex items-start gap-3">
-              <span className="p-2.5 rounded-xl bg-amber-50 text-amber-700"><Download aria-hidden="true" className="w-5 h-5" /></span>
-              <div><h3 data-guide="backup-create" className="text-base font-semibold text-indigo-950">Create a backup</h3><p className="text-xs text-muted mt-1">Download a JSON file to keep in a secure location.</p></div>
+              <span className="p-2.5 rounded-xl bg-indigo-50 text-indigo shrink-0"><Cloud aria-hidden="true" className="w-5 h-5" /></span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-sm font-semibold text-indigo-950">Cloud sync</h3>
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${cloudStatusClass}`}>
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />
+                    {cloudStatus}
+                  </span>
+                </div>
+                <p className="text-xs text-muted mt-1.5 break-words">
+                  {cloudSyncStatus?.lastSyncedAt
+                    ? `Last synced ${new Date(cloudSyncStatus.lastSyncedAt).toLocaleString()}${cloudSyncStatus.lastSyncedBy ? ` by ${cloudSyncStatus.lastSyncedBy}` : ""}`
+                    : cloudSyncStatus
+                      ? "Push or pull full church records with your offsite cloud PostgreSQL database."
+                      : "Cloud status could not be loaded. Open the manager to check the connection."}
+                </p>
+              </div>
             </div>
-            <div className="space-y-2">
-              <label htmlFor="backup-scope" className="ui-field">What would you like to back up?</label>
-              <select id="backup-scope" data-guide="backup-scope" className="ui-input" value={containerBackupYear} disabled={!summary || loading} onChange={event => setContainerBackupYear(event.target.value)}>
-                <option value="all">Full database · all years & tables</option>
-                {yearlyList.map(row => <option key={row.year} value={row.year}>{row.year} · {row.totalRecords.toLocaleString()} activity records</option>)}
-              </select>
-              <p className="text-xs text-muted" aria-live="polite">{scopeYear === "all" ? "Includes all system tables and settings." : `Includes activity records for ${scopeYear}.`} {scopeCount !== undefined && <span className="text-charcoal font-medium tabular-nums">{scopeCount.toLocaleString()} records</span>}</p>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 text-xs text-muted"><FileJson aria-hidden="true" className="w-4 h-4" /> JSON backup file</span>
-              <Button data-guide="backup-open" variant="primary" disabled={!summary || loading} onClick={() => handleOpenBackupModal(scopeYear)}><Download aria-hidden="true" className="w-4 h-4" /> Create backup <ArrowRight aria-hidden="true" className="w-4 h-4" /></Button>
+            <div className="pt-3 border-t border-indigo-100 flex justify-end">
+              <Button size="sm" data-guide="backup-cloud" onClick={() => setIsCloudSyncModalOpen(true)}>
+                Manage cloud sync <ArrowRight aria-hidden="true" className="w-4 h-4" />
+              </Button>
             </div>
           </div>
-          <div className="px-5 sm:px-6 py-3 border-t border-indigo-100 bg-slate-50 flex items-center gap-2 text-xs text-muted"><ShieldCheck aria-hidden="true" className="w-4 h-4 text-sage-600 shrink-0" /> Your account password is required before downloading.</div>
-        </div>
-        <div className="lg:col-span-2 bg-white border border-indigo-100 rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
-          <div className="flex items-start gap-3"><span className="p-2.5 rounded-xl bg-indigo-50 text-indigo"><RotateCcw aria-hidden="true" className="w-5 h-5" /></span>
-            <div><h3 data-guide="backup-restore" className="text-base font-semibold text-indigo-950">Restore from a backup</h3><p className="text-xs text-muted mt-1">Recover records from a previously downloaded JSON file.</p></div>
-          </div>
-          <ul className="text-xs text-muted space-y-2 flex-1">
-            <li className="flex items-center gap-2"><Eye aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Preview the file before making changes</li>
-            <li className="flex items-center gap-2"><Database aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Choose to merge or replace existing data</li>
-            <li className="flex items-center gap-2"><Lock aria-hidden="true" className="w-4 h-4 text-indigo shrink-0" /> Confirm with your administrator password</li>
-          </ul>
-          <Button data-guide="restore-open" disabled={!isSuperAdmin} onClick={() => setIsRestoreModalOpen(true)} className="w-full"><UploadCloud aria-hidden="true" className="w-4 h-4" /> {isSuperAdmin ? "Choose backup file" : "Restore · administrators only"}</Button>
+
+          <InvitationSyncSettings />
         </div>
       </div>
 
-      <StorageUsagePanel onBackup={() => handleOpenBackupModal("all")} />
-
-      <div className="bg-white border border-indigo-100 rounded-2xl p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center gap-4">
-        <span className="hidden sm:flex p-2.5 rounded-xl bg-indigo-50 text-indigo shrink-0"><Cloud aria-hidden="true" className="w-5 h-5" /></span>
-        <div className="flex-1 min-w-0"><div className="flex items-center gap-2 flex-wrap"><h3 className="text-sm font-semibold text-indigo-950">Cloud sync</h3>
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px] ${cloudStatusClass}`}><span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />{cloudStatus}</span></div>
-          <p className="text-xs text-muted mt-1 break-words">{cloudSyncStatus?.lastSyncedAt
-            ? `Last synced ${new Date(cloudSyncStatus.lastSyncedAt).toLocaleString()}${cloudSyncStatus.lastSyncedBy ? ` by ${cloudSyncStatus.lastSyncedBy}` : ""}`
-            : cloudSyncStatus ? "Sync your local records with the church’s cloud database." : "Cloud status could not be loaded. Open the manager to check the connection."}</p>
+      {/* Zone 3: Database Health & Yearly Overview */}
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-indigo-950">Database health &amp; overview</h2>
+          <p className="text-xs text-muted mt-0.5">Monitor storage size, live record counts, and annual activity by year.</p>
         </div>
-        <Button data-guide="backup-cloud" onClick={() => setIsCloudSyncModalOpen(true)} className="shrink-0">Manage cloud sync <ArrowRight aria-hidden="true" className="w-4 h-4" /></Button>
-      </div>
 
-      <div className="bg-white border border-indigo-100 rounded-2xl overflow-hidden">
+        <StorageUsagePanel onBackup={() => handleOpenBackupModal("all")} />
+
+        <div className="bg-white border border-indigo-100 rounded-2xl overflow-hidden">
         <div className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-indigo-950">Database overview</h3><p className="text-xs text-muted mt-1">Live record counts and annual activity available to inspect or back up.</p></div>
           <Button size="sm" disabled={loadingInspect || !summary} onClick={() => void handleInspectYear(currentYear)}><Eye aria-hidden="true" className="w-4 h-4" /> {loadingInspect ? "Loading records…" : `Inspect ${currentYear} data`}</Button>
         </div>
@@ -184,6 +224,9 @@ export const BackupManagementSection: React.FC<BackupManagementSectionProps> = (
         </div> : <div className="px-5 py-8 text-center text-muted text-xs"><Calendar aria-hidden="true" className="w-6 h-6 mx-auto mb-2" />{summary ? "No annual activity records yet. You can still create a full database backup." : "Annual records are unavailable until the overview loads."}</div>}
       </div>
 
+      </div>
+
+      {/* Zone 4: Danger Zone */}
       <details className="bg-white rounded-2xl border border-rose-200 group">
         <summary data-guide="backup-purge" className="p-5 cursor-pointer flex items-center gap-3 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:outline-offset-2"><AlertTriangle aria-hidden="true" className="w-5 h-5 text-rose-600 shrink-0" /><div className="flex-1"><h3 className="text-sm font-semibold text-rose-700">Delete historical records</h3><p className="text-xs text-muted mt-1">Permanent deletion by year. Download a backup before continuing.</p></div><span className="text-xs text-rose-700 group-open:hidden">Expand</span><span className="hidden text-xs text-rose-700 group-open:inline">Collapse</span></summary>
         <div className="border-t border-rose-100 p-5 space-y-4"><p className="text-xs text-muted">Deletes annual activity such as attendance, events, notifications, and rosters. Review the affected records and confirm your password in the next step.</p>

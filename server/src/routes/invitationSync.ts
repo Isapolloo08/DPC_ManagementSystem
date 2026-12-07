@@ -117,7 +117,7 @@ router.post('/verify-event/confirm',handle(async(req:AuthRequest,res)=>{
   res.json(await invitationSync.verifyEvent(req.body,req.user!.id,req.headers.authorization!));
 }));
 router.post('/inspect',handle(async(req,res)=>{const remote=await invitationSync.inspect(req.body);res.json({source:remote.source,origin:remote.origin});}));
-router.post('/pair',handle(async(req,res)=>{res.json(await invitationSync.pair(req.body));}));
+router.post('/pair',handle(async(req:AuthRequest,res)=>{res.json(await invitationSync.pair(req.body,req.user!.id));}));
 router.post('/refresh',handle(async(_req,res)=>{await invitationSync.refresh();res.json(await invitationSync.state());}));
 router.post('/retry-confirmations',handle(async(_req,res)=>{await invitationSync.recoverConfirmations();res.json(await invitationSync.state());}));
 router.post('/preview',handle(async(req:AuthRequest,res)=>{

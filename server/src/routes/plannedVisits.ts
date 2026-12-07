@@ -80,6 +80,11 @@ router.get('/', async (req, res) => {
     if (!validDate(req.query.visit_date)) return res.status(400).json({ error: 'Invalid visit date.' });
     params.push(req.query.visit_date); conditions.push(`visit_date = $${params.length}`);
   }
+  if (typeof req.query.search === 'string' && req.query.search.trim()) {
+    const term = req.query.search.trim().slice(0, 120);
+    params.push(`%${term}%`);
+    conditions.push(`(full_name ILIKE $${params.length} OR party ILIKE $${params.length})`);
+  }
   const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
   try {
     const count = await db.get<{ total: string }>('SELECT COUNT(*) AS total FROM planned_visits' + where, params);

@@ -222,6 +222,17 @@ router.post("/users", authMiddleware, requireRoles("Pastor"), async (req: AuthRe
       if (existingUser) return res.status(400).json({ error: "A user with this username already exists" });
     }
 
+    if (member_id) {
+      const memberRow = await db.get<{ id: number; user_id: number | null }>(
+        "SELECT id, user_id FROM members WHERE id = $1",
+        [Number(member_id)]
+      );
+      if (!memberRow) return res.status(400).json({ error: "Selected church member was not found." });
+      if (memberRow.user_id) {
+        return res.status(409).json({ error: "This church member is already linked to an existing user account." });
+      }
+    }
+
     const passwordHash = bcrypt.hashSync(password, 10);
 
     const result = await db.run(`
@@ -340,6 +351,16 @@ router.put("/users/:id", authMiddleware, requireRoles("Pastor"), async (req: Aut
 
     // Update linked member
     if (member_id !== undefined) {
+      if (member_id) {
+        const memberRow = await db.get<{ id: number; user_id: number | null }>(
+          "SELECT id, user_id FROM members WHERE id = $1",
+          [Number(member_id)]
+        );
+        if (!memberRow) return res.status(400).json({ error: "Selected church member was not found." });
+        if (memberRow.user_id && Number(memberRow.user_id) !== Number(id)) {
+          return res.status(409).json({ error: "This church member is already linked to another user account." });
+        }
+      }
       await db.run("UPDATE members SET user_id = NULL WHERE user_id = $1", [id]);
       if (member_id) {
         await db.run("UPDATE members SET user_id = $1 WHERE id = $2", [Number(id), Number(member_id)]);

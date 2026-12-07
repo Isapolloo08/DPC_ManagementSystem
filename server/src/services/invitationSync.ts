@@ -79,14 +79,33 @@ export class InvitationSync {
     if(!uuid(info.source)) throw new SyncError('Online source identity is invalid.',409);
     return {origin,source:info.source};
   }
-  async pair(body: any) {
+  async pair(body: any, userId?: number) {
     const node=await this.node(),remote=await this.inspect(body);
     if(body.expected_source!==remote.source) throw new SyncError('Verify the displayed source identity before confirming pairing.',409);
-    if(node.source_id&&node.source_id!==remote.source) throw new SyncError('Source identity mismatch. Existing receiver history cannot be silently reassigned.',409);
+    const initialReplace=Boolean(node.source_id&&node.source_id!==remote.source);
+    if(initialReplace&&body.replace_source!==true) throw new SyncError('Source identity mismatch. Existing receiver history cannot be silently reassigned.',409);
     if(node.identity===remote.source) throw new SyncError('The online source and Local Master must be separate databases.',409);
     const paired=await remoteJson(remote.origin,'invitation-sync/authorize','',{method:'POST',body:JSON.stringify({username:body.username,password:body.password,receiver:node.identity,expected_source:remote.source})});
     if(paired.source!==remote.source||typeof paired.credential!=='string'||!/^dpc_[a-f0-9]{64}$/.test(paired.credential)) throw new SyncError('Pairing response identity is invalid.',409);
-    await db.run("UPDATE invitation_sync_node SET source_id=$1,source_url=$2,credential=$3,state='Ready' WHERE id=1",[remote.source,remote.origin,protect(paired.credential)]);
+    const replaced=await db.transaction(async c=>{
+      await c.query('SELECT pg_advisory_xact_lock(237024)');
+      const current=(await c.query('SELECT source_id FROM invitation_sync_node WHERE id=1 FOR UPDATE')).rows[0];
+      const replacingSource=Boolean(current?.source_id&&current.source_id!==remote.source);
+      if(replacingSource&&body.replace_source!==true) throw new SyncError('Source identity mismatch. Existing receiver history cannot be silently reassigned.',409);
+      if(replacingSource) {
+        await c.query('DELETE FROM invitation_sync_pending');
+        await c.query('DELETE FROM visit_sync_pending');
+        await c.query("UPDATE visit_sync_state SET state='Ready', last_check=NULL WHERE id=1");
+      }
+      await c.query("UPDATE invitation_sync_node SET source_id=$1,source_url=$2,credential=$3,last_check=CASE WHEN $4 THEN NULL ELSE last_check END,state='Ready' WHERE id=1",[remote.source,remote.origin,protect(paired.credential),replacingSource]);
+      return replacingSource;
+    });
+    if(userId) await logAuditAction(userId,'INVITATION_SYNC_PAIR','invitation_sync_node',1,replaced?'Replaced paired online source and cleared stale pending queues':'Paired online invitation synchronization source');
+    await updateOnlineInvitationCounts().catch(()=>undefined);
+    for(const admin of await getActiveAdminIds()) {
+      emitUserEvent(admin,'invitation-sync:changed',{});
+      emitUserEvent(admin,'visit-sync:changed',{});
+    }
     return this.state();
   }
   async request(path: string, init: RequestInit = {}) {

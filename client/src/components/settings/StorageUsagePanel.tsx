@@ -80,32 +80,41 @@ export function StorageUsagePanel({ onBackup }: { onBackup: () => void }) {
     finally { setSaving(false); }
   }
 
-  return <section aria-label="Database storage" className="rounded-2xl border border-indigo-100 bg-white p-5 sm:p-6 space-y-4 min-w-0">
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex gap-3 items-start">
-        <span className="rounded-xl p-2.5 bg-indigo-50 text-indigo"><Database aria-hidden="true" className="w-5 h-5" /></span>
-        <div><h3 className="font-semibold text-indigo-950">Database storage</h3>
-          <p className="text-xs text-muted mt-1">Updates after system changes and every 30 seconds while this tab is visible.</p></div>
+  return <section aria-label="Database storage" className="rounded-2xl border border-indigo-100 bg-white p-5 space-y-3 min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex gap-3 items-center min-w-0">
+        <span className="rounded-xl p-2.5 bg-indigo-50 text-indigo shrink-0"><Database aria-hidden="true" className="w-5 h-5" /></span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <h3 className="text-sm font-semibold text-indigo-950">Database storage</h3>
+            <p className="text-2xl font-semibold text-indigo-950 tabular-nums">{usage ? formatBytes(usage.databaseBytes) : "Measuring..."}</p>
+          </div>
+          <p className="text-xs text-muted mt-0.5">
+            {usage ? `Measured ${new Date(usage.updatedAt).toLocaleTimeString()}` : "Waiting for a storage measurement"}
+            {error && usage ? " · Previous measurement" : ""}
+            {" · Auto-updates every 30s"}
+          </p>
+        </div>
       </div>
-      <Button size="sm" pending={busy} aria-label="Refresh storage usage" onClick={() => void refresh.current()}><RefreshCw aria-hidden="true" className="w-3.5 h-3.5" /> Refresh</Button>
+      <div className="flex items-center gap-2 shrink-0">
+        <Button size="sm" onClick={() => { setAmount(usage?.budgetBytes ? String(usage.budgetBytes / 1024 ** 2) : ""); setUnit("MB"); setEditing(!editing); }}>{editing ? "Cancel" : "Set backup reminder"}</Button>
+        <Button size="sm" pending={busy} aria-label="Refresh storage usage" onClick={() => void refresh.current()}><RefreshCw aria-hidden="true" className="w-3.5 h-3.5" /> Refresh</Button>
+      </div>
     </div>
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><p className="text-3xl font-semibold text-indigo-950 tabular-nums">{usage ? formatBytes(usage.databaseBytes) : "Measuring..."}</p>
-        <p className="text-xs text-muted mt-1">{usage ? `Measured ${new Date(usage.updatedAt).toLocaleTimeString()}` : "Waiting for a storage measurement"}{error && usage ? " / Previous measurement" : ""}</p></div>
-      <Button size="sm" onClick={() => { setAmount(usage?.budgetBytes ? String(usage.budgetBytes / 1024 ** 2) : ""); setUnit("MB"); setEditing(!editing); }}>{editing ? "Cancel reminder settings" : "Set backup reminder"}</Button>
-    </div>
-    {percent !== null && <div className="space-y-2">
+    {percent !== null && <div className="space-y-1.5">
       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted"><span>{percent.toFixed(1)}% of {formatBytes(usage!.budgetBytes!)} reminder budget</span><span>{warning ? percent >= 100 ? "Reminder budget reached" : "Approaching reminder budget" : "Below reminder budget"}</span></div>
       <div role="progressbar" aria-label="Storage reminder budget usage" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(percent))} aria-valuetext={`${percent.toFixed(1)} percent of reminder budget`} className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className={warning ? "h-full bg-amber-500" : "h-full bg-emerald-500"} style={{ width: `${Math.min(percent, 100)}%` }} /></div>
     </div>}
-    {usage && percent === null && <p className="text-xs text-muted">No total storage cap is configured. Set a reminder budget to get a backup prompt at 80% usage.</p>}
     {warning && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3"><p className="text-sm text-amber-800">Storage has reached {percent!.toFixed(1)}% of your reminder budget. Keep a current backup.</p><Button size="sm" onClick={onBackup}>Back up now</Button></div>}
-    {editing && <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); void save(); }}>
+    {editing && <form className="flex flex-wrap items-end gap-3 pt-1" onSubmit={event => { event.preventDefault(); void save(); }}>
       <div><label className="ui-field" htmlFor="storage-budget">Reminder budget</label><input id="storage-budget" className="ui-input mt-1" type="number" min="0.001" step="any" value={amount} onChange={event => setAmount(event.target.value)} disabled={saving} /></div>
       <div><label className="ui-field" htmlFor="storage-budget-unit">Unit</label><select id="storage-budget-unit" className="ui-input mt-1" value={unit} onChange={event => setUnit(event.target.value)} disabled={saving}><option>MB</option><option>GB</option></select></div>
       <Button size="sm" type="submit" pending={saving}>Save reminder</Button><Button size="sm" disabled={saving} onClick={() => void save(true)}>Clear reminder</Button>
     </form>}
     {error && <p role="alert" className="ui-error text-sm">{error}{usage ? " Showing the previous measurement; refresh to retry." : " Refresh to retry."}</p>}
-    <p className="text-xs text-muted">Includes database records, indexes and database overhead; this is not the JSON backup file size. Backing up creates a copy and does not free storage. The backend 50 MB request limit applies to uploads, not total database storage.</p>
+    <p className="text-[11px] text-muted">
+      {usage && percent === null ? "No total storage cap is configured (set a reminder budget for an 80% prompt). " : ""}
+      Includes records, indexes, and Postgres overhead (larger than JSON backups); 50 MB limit applies to uploads only.
+    </p>
   </section>;
 }

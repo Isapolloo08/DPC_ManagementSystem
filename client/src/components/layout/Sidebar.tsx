@@ -25,6 +25,7 @@ export type NavTab =
   | "duty"
   | "dishwashing"
   | "events"
+  | "plans"
   | "sundaycycle"
   | "communications"
   | "reports"
@@ -48,7 +49,7 @@ const NAVIGATION_ORDER: NavTab[] = [
   "members", "leader-members", "plannedvisits",
   "attendance", "attendancelog",
   "biblestudy", "leaderportal", "leader-biblestudy", "curriculum", "biblereading",
-  "events", "sundaycycle",
+  "events", "plans", "sundaycycle",
   "duty", "dishwashing",
   "communications", "notifications",
   "reports", "users", "audit", "settings", "profile",
@@ -117,6 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "duty", label: "Saturday Duty Roster", icon: <CalendarCheck className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "dishwashing", label: "Dishwashing Roster", icon: <Utensils className="w-4 h-4 shrink-0 text-teal-500" /> },
     { id: "events", label: "Calendar", icon: <Calendar className="w-4 h-4 shrink-0" /> },
+    { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4 shrink-0 text-amber-500" /> },
@@ -140,6 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "duty", label: "Saturday Duty Roster", icon: <CalendarCheck className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "dishwashing", label: "Dishwashing Roster", icon: <Utensils className="w-4 h-4 shrink-0 text-teal-500" /> },
     { id: "events", label: "Calendar", icon: <Calendar className="w-4 h-4 shrink-0" /> },
+    { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4 shrink-0 text-amber-500" /> },
@@ -162,6 +165,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "duty", label: "Saturday Duty Roster", icon: <CalendarCheck className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "dishwashing", label: "Dishwashing Roster", icon: <Utensils className="w-4 h-4 shrink-0 text-teal-500" /> },
     { id: "events", label: "Calendar", icon: <Calendar className="w-4 h-4 shrink-0" /> },
+    { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
     { id: "reports", label: "Analytics & Trends", icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
@@ -188,6 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "duty", label: "Saturday Duty Roster", icon: <CalendarCheck className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "dishwashing", label: "Dishwashing Roster", icon: <Utensils className="w-4 h-4 shrink-0 text-teal-500" /> },
     { id: "events", label: "Calendar", icon: <Calendar className="w-4 h-4 shrink-0" /> },
+    { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
   ];

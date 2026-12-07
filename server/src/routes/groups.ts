@@ -6,7 +6,7 @@ import { emitRealtimeEvent } from "../socket";
 import { resolveTotalChapters } from "./studyTopics";
 import { notify } from "../services/notificationService";
 import { countConsecutiveAbsences } from "../utils/groupAttendanceIntelligence";
-import { MY_GROUP_SCOPE, MY_GROUP_LEADER_SCOPE } from "../utils/myGroupScope";
+import { MY_GROUP_SCOPE, MY_GROUP_LEADER_SCOPE, getMyGroupIds } from "../utils/myGroupScope";
 import { validStudyProgressStage } from "../utils/studyProgress";
 import { sendBibleStudyUpdateNotification } from "../services/bibleStudyNotifications";
 
@@ -78,8 +78,10 @@ async function listGroups(req: AuthRequest, res: Response) {
     if (mine) {
       // Identity comes only from the authenticated account, regardless of role.
       if (!req.user) return res.status(401).json({ error: "Authentication required" });
-      params.push(req.user.id);
-      whereClause += ` AND ${MY_GROUP_SCOPE}`;
+      const myIds = await getMyGroupIds(req.user.id);
+      if (myIds.length === 0) return res.json([]);
+      params.push(myIds);
+      whereClause += ` AND g.id = ANY($${params.length}::int[])`;
     }
 
     if (req.query.id) {
@@ -182,6 +184,7 @@ async function listGroups(req: AuthRequest, res: Response) {
     }
 
     if (req.query.view === "calendar") return res.json(groups.map(g => ({ ...g, current_member_count: Number(g.current_member_count || 0) })));
+    if (!isPaginated && groups.length === 0) return res.json([]);
     const groupIds = groups.map(g => g.id);
     const [dbTopics, allGroupMembers, allTransitions] = await Promise.all([
       db.all<{ title: string; total_chapters: number }>("SELECT title, total_chapters FROM bible_study_topics").catch(() => []),

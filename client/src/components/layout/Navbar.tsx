@@ -29,6 +29,7 @@ const TAB_TITLES: Record<string, { title: string; subtitle: string }> = {
   "duty": { title: "Saturday Duty Roster", subtitle: "Weekly rotating church cleaning teams" },
   "dishwashing": { title: "Dishwashing Roster", subtitle: "Weekly after-fellowship washing cycle" },
   "events": { title: "Events & Master Calendar", subtitle: "Church schedules & fellowships" },
+  "plans": { title: "Plans & Tasks", subtitle: "Event prep, ministry plans & volunteer tasks" },
   "communications": { title: "Announcements", subtitle: "Church board & ministry bulletins" },
   "reports": { title: "Analytics & Trends", subtitle: "Attendance reports & demographic statistics" },
   "users": { title: "User Management", subtitle: "System access & role permissions" },

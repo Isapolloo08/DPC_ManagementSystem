@@ -194,6 +194,11 @@ export const UsersPage: React.FC = () => {
       setFormData(prev => ({ ...prev, member_id: "" }));
       return;
     }
+    const targetMember = members.find(m => String(m.id) === String(memberIdStr));
+    if (targetMember?.user_id && (!editingUser || Number(targetMember.user_id) !== Number(editingUser.id))) {
+      showToast(`${targetMember.first_name} ${targetMember.last_name} already has a linked user account.`, "error");
+      return;
+    }
 
     const selectedMember = members.find(m => String(m.id) === String(memberIdStr));
     if (selectedMember) {
@@ -1077,11 +1082,22 @@ export const UsersPage: React.FC = () => {
                           ? `-- Found ${filteredMembersForLink.length} disciples (Click to select) --`
                           : "-- Choose Member to Auto-Fill Credentials --"}
                       </option>
-                      {filteredMembersForLink.map(m => (
-                        <option key={m.id} value={m.id} className="py-1">
-                          {m.first_name} {m.last_name} ({m.ministry_name || "General"} • {m.status})
-                        </option>
-                      ))}
+                      {filteredMembersForLink.map(m => {
+                        const alreadyHasAccount = Boolean(
+                          m.user_id && (!editingUser || Number(m.user_id) !== Number(editingUser.id))
+                        );
+                        return (
+                          <option
+                            key={m.id}
+                            value={m.id}
+                            disabled={alreadyHasAccount}
+                            className={`py-1 ${alreadyHasAccount ? "text-slate-400" : ""}`}
+                          >
+                            {m.first_name} {m.last_name} ({m.ministry_name || "General"} • {m.status})
+                            {alreadyHasAccount ? " — Already has account" : ""}
+                          </option>
+                        );
+                      })}
                       {filteredMembersForLink.length === 0 && (
                         <option disabled value="">
                           No church members found matching "{memberSearch}"
