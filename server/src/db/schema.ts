@@ -975,6 +975,9 @@ export async function initSchema(options: { emptyInstallation?: boolean; strict?
       const planTaskAssigneesPath=getMigrationFilePath('030_plan_task_assignees.sql');
       if(!planTaskAssigneesPath) throw new Error('Missing plan task assignees migration 030');
       await sql.unsafe(fs.readFileSync(planTaskAssigneesPath,'utf-8'));
+      const churchMilestonesPath=getMigrationFilePath('031_church_milestones.sql');
+      if(!churchMilestonesPath) throw new Error('Missing church milestones migration 031');
+      await sql.unsafe(fs.readFileSync(churchMilestonesPath,'utf-8'));
       await db.transaction(client => syncRecordedHouseholdChildren(client));
       if (!options.emptyInstallation) {
         const recovery = await recoverAdministrator(pool, process.env.DPC_RECOVERY_DIRECTORY || path.resolve(process.cwd(), '.recovery'));

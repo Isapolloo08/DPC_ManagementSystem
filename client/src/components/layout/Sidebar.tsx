@@ -28,6 +28,7 @@ export type NavTab =
   | "plans"
   | "sundaycycle"
   | "communications"
+  | "milestones"
   | "reports"
   | "users"
   | "audit"
@@ -51,7 +52,7 @@ const NAVIGATION_ORDER: NavTab[] = [
   "biblestudy", "leaderportal", "leader-biblestudy", "curriculum", "biblereading",
   "events", "plans", "sundaycycle",
   "duty", "dishwashing",
-  "communications", "notifications",
+  "communications", "milestones", "notifications",
   "reports", "users", "audit", "settings", "profile",
 ];
 
@@ -121,6 +122,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
+    { id: "milestones", label: "Church Story", icon: <BookMarked className="w-4 h-4 shrink-0 text-amber-600" /> },
     { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "reports", label: "Analytics & Trends", icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
     { id: "users", label: "User Management", icon: <UserCog className="w-4 h-4 shrink-0" /> },
@@ -145,6 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
     { id: "plans", label: "Plans & Tasks", icon: <ClipboardList className="w-4 h-4 shrink-0 text-indigo-500" /> },
     { id: "sundaycycle", label: "Events & Celebrations", icon: <Sun className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "communications", label: "Announcements", icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
+    { id: "milestones", label: "Church Story", icon: <BookMarked className="w-4 h-4 shrink-0 text-amber-600" /> },
     { id: "notifications", label: "Notifications", icon: <Bell className="w-4 h-4 shrink-0 text-amber-500" /> },
     { id: "reports", label: "Analytics & Trends", icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
     { id: "users", label: "User Management", icon: <UserCog className="w-4 h-4 shrink-0" /> },

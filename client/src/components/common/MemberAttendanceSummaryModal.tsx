@@ -28,6 +28,7 @@ import {
   Info
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { Pagination } from "./Pagination";
 
 export type AttendanceModalTab = "overview" | "logs" | "monthly" | "milestones" | "audit";
 
@@ -65,7 +66,27 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
 
   const [summaryData, setSummaryData] = useState<MemberComprehensiveAttendanceSummary | null>(null);
   const [attendanceLogs, setAttendanceLogs] = useState<AttendanceLogItem[]>([]);
+  const [logsPage, setLogsPage] = useState<number>(1);
+  const [logsPageSize, setLogsPageSize] = useState<number>(10);
+  const [auditPage, setAuditPage] = useState<number>(1);
+  const [auditPageSize, setAuditPageSize] = useState<number>(10);
   const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    setLogsPage(1);
+    setAuditPage(1);
+  }, [member?.id, fromDate, toDate]);
+
+  const paginatedRecords = useMemo(() => {
+    const list = summaryData?.records || [];
+    const start = (logsPage - 1) * logsPageSize;
+    return list.slice(start, start + logsPageSize);
+  }, [summaryData?.records, logsPage, logsPageSize]);
+
+  const paginatedAuditLogs = useMemo(() => {
+    const start = (auditPage - 1) * auditPageSize;
+    return attendanceLogs.slice(start, start + auditPageSize);
+  }, [attendanceLogs, auditPage, auditPageSize]);
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
@@ -743,7 +764,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
-                        {summaryData.records.map((r) => (
+                        {paginatedRecords.map((r) => (
                           <tr key={r.id} className="hover:bg-stone-50/80 transition-colors">
                             <td className="py-2.5 px-4 font-medium text-stone-900 whitespace-nowrap">
                               <div>{r.date_str}</div>
@@ -779,6 +800,20 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                     </table>
                   </div>
                 </div>
+              )}
+              {summaryData.records.length > 0 && (
+                <Pagination
+                  label="attendance records"
+                  page={logsPage}
+                  pageSize={logsPageSize}
+                  total={summaryData.records.length}
+                  onPageChange={setLogsPage}
+                  onPageSizeChange={(size) => {
+                    setLogsPageSize(size);
+                    setLogsPage(1);
+                  }}
+                  loading={loading}
+                />
               )}
             </div>
           )}
@@ -1074,8 +1109,8 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-stone-100">
-                        {attendanceLogs.map((log, i) => (
-                          <tr key={i} className="hover:bg-stone-50/80 transition-colors">
+                        {paginatedAuditLogs.map((log, i) => (
+                          <tr key={`${auditPage}-${i}`} className="hover:bg-stone-50/80 transition-colors">
                             <td className="py-2.5 px-4 font-medium text-charcoal">{log.logDate}</td>
                             <td className="py-2.5 px-4">
                               {log.logType === "sunday_service" && (
@@ -1131,6 +1166,20 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                     </table>
                   </div>
                 </div>
+              )}
+              {attendanceLogs.length > 0 && (
+                <Pagination
+                  label="audit logs"
+                  page={auditPage}
+                  pageSize={auditPageSize}
+                  total={attendanceLogs.length}
+                  onPageChange={setAuditPage}
+                  onPageSizeChange={(size) => {
+                    setAuditPageSize(size);
+                    setAuditPage(1);
+                  }}
+                  loading={loading}
+                />
               )}
             </div>
           )}

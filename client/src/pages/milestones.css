@@ -1,0 +1,157 @@
+.milestones-page .ms-panel {
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.milestones-page .ms-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  background: var(--ui-surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.milestones-page .ms-kpi-cell {
+  padding: 1rem 1.35rem;
+  border-right: 1px solid var(--ui-border);
+}
+
+.milestones-page .ms-kpi-cell:last-child {
+  border-right: 0;
+}
+
+.milestones-page .ms-kpi-label {
+  display: block;
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.milestones-page .ms-kpi-value {
+  display: block;
+  margin-top: .25rem;
+  font-family: "Outfit", "Barlow", system-ui, sans-serif;
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.milestones-page .ms-timeline {
+  position: relative;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.milestones-page .ms-card {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 1.15rem;
+  align-items: start;
+  padding: 1.1rem 1.25rem;
+  border-radius: 14px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.milestones-page .ms-card:hover {
+  border-color: color-mix(in srgb, var(--navy) 35%, var(--ui-border));
+}
+
+.milestones-page .ms-card.is-draft {
+  opacity: .78;
+  border-style: dashed;
+}
+
+.milestones-page .ms-year-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: .45rem .65rem;
+  border-radius: 10px;
+  font-family: "Outfit", "Barlow", system-ui, sans-serif;
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.milestones-page .ms-year-pill.is-present {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  border-color: var(--status-success-border);
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.milestones-page .ms-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.milestones-page .ms-status-badge--published {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  border: 1px solid var(--status-success-border);
+}
+
+.milestones-page .ms-status-badge--draft {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border: 1px solid var(--status-warning-border);
+}
+
+.milestones-page .ms-photo-thumb {
+  width: 180px;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-subtle);
+}
+
+@media (max-width: 768px) {
+  .milestones-page .ms-kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .milestones-page .ms-kpi-cell {
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .milestones-page .ms-kpi-cell:last-child {
+    border-bottom: 0;
+  }
+  .milestones-page .ms-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .milestones-page .ms-year-pill {
+    width: auto;
+  }
+  .milestones-page .ms-photo-thumb {
+    width: 100%;
+    max-width: 280px;
+  }
+}

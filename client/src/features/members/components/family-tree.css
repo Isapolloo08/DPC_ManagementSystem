@@ -96,6 +96,99 @@
 }
 .family-add-child:disabled { opacity: .55; cursor: not-allowed; }
 .family-manager { background: var(--surface); margin-top: 16px; animation: family-node-enter 240ms ease-out both; }
+.family-source-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.family-source-tab {
+  padding: 7px 8px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.family-source-tab.is-active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+}
+.family-selected-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tree-border);
+  background: color-mix(in srgb, var(--tree-soft) 55%, var(--surface));
+}
+.family-candidate-list {
+  max-height: 176px;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.family-candidate-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.family-candidate-row:last-child { border-bottom: 0; }
+.family-candidate-row:hover { background: var(--surface-2); }
+.family-candidate-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.family-spouse-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tree-border);
+  background: color-mix(in srgb, var(--tree-soft) 45%, var(--surface));
+  font-size: 12px;
+  cursor: pointer;
+}
+.family-preview-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tree-border);
+  background: color-mix(in srgb, var(--tree-soft) 45%, var(--surface-2));
+}
+.family-preview-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
 .family-tree-body section[aria-label="Family connections"] > :is(ul, div:not(.family-tree-canvas):not(.family-tree-canvas-wrap), section:not(.family-household-legend)) { margin-left: 20px; margin-right: 20px; }
 .family-tree-footer { align-items: center; gap: 10px; background: var(--surface); }
 .family-tree-tip { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-muted); margin-right: auto; }
@@ -117,6 +210,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .family-tree-dialog, .family-tree-node, .family-connection, .family-manager { animation: none; }
-  .family-tree-stage, .family-person-card, .family-add-child { transition: none; }
+  .family-tree-stage, .family-person-card, .family-add-child, .family-source-tab, .family-candidate-row { transition: none; }
   .family-person-card:hover { transform: none; }
 }

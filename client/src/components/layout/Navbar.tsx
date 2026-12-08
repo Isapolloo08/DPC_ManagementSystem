@@ -31,6 +31,7 @@ const TAB_TITLES: Record<string, { title: string; subtitle: string }> = {
   "events": { title: "Events & Master Calendar", subtitle: "Church schedules & fellowships" },
   "plans": { title: "Plans & Tasks", subtitle: "Event prep, ministry plans & volunteer tasks" },
   "communications": { title: "Announcements", subtitle: "Church board & ministry bulletins" },
+  "milestones": { title: "Church Story / Milestones", subtitle: "Public landing page historical timeline" },
   "reports": { title: "Analytics & Trends", subtitle: "Attendance reports & demographic statistics" },
   "users": { title: "User Management", subtitle: "System access & role permissions" },
   "settings": { title: "Settings & Lookups", subtitle: "System lookup configurations" },

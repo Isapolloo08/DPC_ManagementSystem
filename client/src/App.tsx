@@ -29,6 +29,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { PlannedVisitsPage } from "./pages/PlannedVisitsPage";
 import { PlansPage } from "./pages/PlansPage";
+import { MilestonesPage } from "./pages/MilestonesPage";
 import { EventInvitationPage } from "./pages/EventInvitationPage";
 import { ProfileModal } from "./components/profile/ProfileModal";
 import { SystemConfigurationModal } from "./components/common/SystemConfigurationModal";
@@ -40,7 +41,7 @@ import { allTaskGuides, pageTours } from "./components/help/workflowGuides";
 import { pageHelp, type TaskGuide } from "./components/help/guideContent";
 
 const isTabAllowedForRole = (tab: NavTab, roleName?: string): boolean => {
-  if (tab === 'plannedvisits') return ['Admin', 'Pastor', 'IT Admin'].includes(roleName || '');
+  if (tab === 'plannedvisits' || tab === 'milestones') return ['Admin', 'Pastor', 'IT Admin'].includes(roleName || '');
   switch (roleName) {
     case "Admin":
     case "Pastor":
@@ -165,6 +166,8 @@ const MainLayout: React.FC<{ initialTab?: NavTab; initialGuide?: TaskGuide; init
         return <SundayEventsCyclePage />;
       case "communications":
         return <CommunicationsPage />;
+      case "milestones":
+        return <MilestonesPage />;
       case "reports":
         return <ReportsPage />;
       case "users":

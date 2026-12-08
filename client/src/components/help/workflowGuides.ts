@@ -386,6 +386,9 @@ const tours: Record<Exclude<NavTab, "leader-dashboard">, GuideStep[]> = {
     ...original("announcements"),
     s("Publish an announcement", "announcement-new", "Managers can enter the title, audience, and complete message, then review and publish the announcement.", { roles: managers }),
   ],
+  milestones: [
+    s("Manage Our Story milestones", "workspace", "Add, edit, reorder, and publish milestones shown on the public DPC Landing Page."),
+  ],
   reports: workflow("analytics"),
   users: [
     s("Search accounts", "users-search", "Find the account holder by name, email, or ministry."),

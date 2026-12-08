@@ -45,7 +45,12 @@ router.get("/households/:id/tree", async (req, res) => {
       `WITH RECURSIVE connected(id) AS (
       SELECT p.id FROM family_people p LEFT JOIN members m ON m.id=p.member_id WHERE p.merged_into_id IS NULL AND
         (p.member_id=ANY($3::integer[]) OR (COALESCE(m.household_id,p.household_id)=$1 AND
-        (p.member_id IS NOT NULL OR lower(regexp_replace(trim(p.name),'\\s+',' ','g'))=ANY($2::text[]))))
+        (p.member_id IS NOT NULL
+          OR lower(regexp_replace(trim(p.name),'\\s+',' ','g'))=ANY($2::text[])
+          OR EXISTS (
+            SELECT 1 FROM family_relationships r
+            WHERE r.deleted_at IS NULL AND (r.from_person_id = p.id OR r.to_person_id = p.id)
+          ))))
       UNION SELECT CASE WHEN r.from_person_id=c.id THEN r.to_person_id ELSE r.from_person_id END
       FROM connected c JOIN family_relationships r ON r.deleted_at IS NULL AND (r.from_person_id=c.id OR r.to_person_id=c.id) WHERE $4::boolean
     ) ${peopleProjection} WHERE p.id IN (SELECT id FROM connected) ORDER BY p.id`,
@@ -129,14 +134,30 @@ router.post("/relationships", (req: AuthRequest, res) =>
   mutate(req, res, async (client) => {
     const from = await resolvePerson(client, req.body.from),
       to = await resolvePerson(client, req.body.to);
+    const relId = await addRelationship(
+      client,
+      from,
+      to,
+      req.body.kind,
+      req.body.parent_role,
+    );
+    const assignHouseholdId = req.body.assign_household_id ? idOf(req.body.assign_household_id) : null;
+    if (assignHouseholdId && ["parent", "guardian"].includes(req.body.kind)) {
+      await client.query(
+        "UPDATE family_people SET household_id = $1 WHERE id = $2",
+        [assignHouseholdId, to],
+      );
+      await client.query(
+        `UPDATE members
+         SET household_id = $1
+         WHERE id = (SELECT member_id FROM family_people WHERE id = $2 AND member_id IS NOT NULL)`,
+        [assignHouseholdId, to],
+      );
+    }
     return {
-      id: await addRelationship(
-        client,
-        from,
-        to,
-        req.body.kind,
-        req.body.parent_role,
-      ),
+      id: relId,
+      from_person_id: from,
+      to_person_id: to,
     };
   }),
 );
@@ -153,6 +174,8 @@ router.put("/relationships/:id", (req: AuthRequest, res) =>
         req.body.kind,
         req.body.parent_role,
       ),
+      from_person_id: from,
+      to_person_id: to,
     };
   }),
 );

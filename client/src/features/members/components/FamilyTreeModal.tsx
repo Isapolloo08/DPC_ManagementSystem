@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   GitBranch,
   Heart,
@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   RotateCcw,
+  Search,
   Settings2,
   Trash2,
   UserRound,
@@ -67,13 +68,18 @@ export function FamilyTreeModal({
   useSocketEvent("households:changed", () => setAttempt(a => a + 1));
   useSocketEvent("members:changed", () => setAttempt(a => a + 1));
   const [selected, setSelected] = useState(0),
-    [relation, setRelation] = useState("father"),
+    [relation, setRelation] = useState("child"),
+    [personSource, setPersonSource] = useState<"existing" | "unregistered">("existing"),
+    [personSearch, setPersonSearch] = useState(""),
+    [alsoLinkSpouse, setAlsoLinkSpouse] = useState(true),
     [other, setOther] = useState(""),
     [name, setName] = useState(""),
     [namedHousehold, setNamedHousehold] = useState(household.id);
   const [editing, setEditing] = useState<number | undefined>(),
     [remove, setRemove] = useState<FamilyRelationship | null>(null),
     [linkMember, setLinkMember] = useState("");
+  const pickerInputRef = useRef<HTMLInputElement>(null);
+  const unregisteredNameRef = useRef<HTMLInputElement>(null);
   useDialogFocus(ref, onClose, busy);
   useEffect(() => {
     let active = true;
@@ -115,6 +121,7 @@ export function FamilyTreeModal({
       setRemove(null);
       setOther("");
       setName("");
+      setPersonSearch("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save relationships");
     } finally {
@@ -153,6 +160,79 @@ export function FamilyTreeModal({
   const navigation = useFamilyTreeNavigation(canvas, !list && connected.length > 0);
   const { zoom, pan, reset } = navigation;
   const activePerson = people.find((p) => p.id === selected);
+  const activeSpouse = useMemo(() => {
+    if (!selected) return null;
+    const spouseEdge = edges.find(
+      (e) => e.kind === "spouse" && (e.from_person_id === selected || e.to_person_id === selected),
+    );
+    if (!spouseEdge) return null;
+    const spouseId = spouseEdge.from_person_id === selected ? spouseEdge.to_person_id : spouseEdge.from_person_id;
+    return people.find((p) => p.id === spouseId) || null;
+  }, [edges, people, selected]);
+
+  const canAlsoLinkSpouse = useMemo(() => {
+    if (editing || relation !== "child" || !activeSpouse) return false;
+    if (personSource === "existing" && other) {
+      let targetPersonId: number | null = null;
+      if (other.startsWith("p:")) targetPersonId = Number(other.slice(2));
+      else if (other.startsWith("m:")) {
+        const memberId = Number(other.slice(2));
+        targetPersonId = people.find((p) => p.member_id === memberId)?.id ?? null;
+      }
+      if (targetPersonId === activeSpouse.id) return false;
+      if (
+        targetPersonId &&
+        edges.some(
+          (e) =>
+            e.kind === "parent" &&
+            e.from_person_id === activeSpouse.id &&
+            e.to_person_id === targetPersonId,
+        )
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }, [editing, relation, activeSpouse, personSource, other, people, edges]);
+
+  const existingCandidates = useMemo(() => {
+    const q = personSearch.trim().toLowerCase();
+    const inTree = people
+      .filter((p) => p.id !== selected)
+      .map((p) => ({
+        value: `p:${p.id}`,
+        name: p.name,
+        meta: p.household_name || "No household",
+        tag: "In this tree",
+      }));
+    const otherMembers = members
+      .filter((m) => !people.some((p) => p.member_id === m.id))
+      .map((m) => ({
+        value: `m:${m.id}`,
+        name: `${m.first_name} ${m.last_name}`.trim(),
+        meta: `${households.find((h) => h.id === m.household_id)?.name || "No household"}${m.ministry_name ? ` · ${m.ministry_name}` : ""}`,
+        tag: "Church member",
+      }));
+    const combined = [...inTree, ...otherMembers];
+    if (!q) return combined.slice(0, 25);
+    return combined
+      .filter((item) => item.name.toLowerCase().includes(q) || item.meta.toLowerCase().includes(q))
+      .slice(0, 25);
+  }, [people, members, households, selected, personSearch]);
+
+  const selectedTargetLabel = useMemo(() => {
+    if (personSource === "unregistered") return name.trim();
+    if (other.startsWith("p:")) {
+      const id = Number(other.slice(2));
+      return people.find((p) => p.id === id)?.name || "";
+    }
+    if (other.startsWith("m:")) {
+      const id = Number(other.slice(2));
+      const m = members.find((mem) => mem.id === id);
+      return m ? `${m.first_name} ${m.last_name}`.trim() : "";
+    }
+    return "";
+  }, [personSource, name, other, people, members]);
   const legacyNames = [
     data?.legacy_suggestions?.father_name,
     data?.legacy_suggestions?.mother_name,
@@ -256,38 +336,107 @@ export function FamilyTreeModal({
       </div>
     );
   };
+  const resolveParentRole = (person?: FamilyPerson | null): "father" | "mother" | "parent" => {
+    if (!person) return "parent";
+    const hRole = recordedHouseholdRole(person);
+    if (hRole === "father" || hRole === "husband") return "father";
+    if (hRole === "mother" || hRole === "wife") return "mother";
+    const linkedMember = person.member_id ? members.find((m) => m.id === person.member_id) : undefined;
+    const gender = String(linkedMember?.gender || "").trim().toLowerCase();
+    if (gender === "male" || gender === "m") return "father";
+    if (gender === "female" || gender === "f") return "mother";
+    return "parent";
+  };
+
   const save = () => {
     let target: FamilyPersonInput;
-    if (other.startsWith("p:")) target = { person_id: Number(other.slice(2)) };
-    else if (other.startsWith("m:"))
-      target = { member_id: Number(other.slice(2)) };
-    else target = { name: name.trim(), household_id: namedHousehold || null };
+    if (personSource === "existing") {
+      if (other.startsWith("p:")) target = { person_id: Number(other.slice(2)) };
+      else if (other.startsWith("m:")) target = { member_id: Number(other.slice(2)) };
+      else {
+        setError("Select a registered church member or switch to 'Not yet registered'.");
+        return;
+      }
+    } else {
+      if (!name.trim()) {
+        setError("Enter the relative's full name.");
+        return;
+      }
+      target = { name: name.trim(), household_id: namedHousehold || household.id };
+    }
     const selectedInput = { person_id: selected };
     const parent = ["father", "mother", "parent"].includes(relation);
+    const isDependent = relation === "dependent";
+    const isAddingChildOrDependent = !editing && (relation === "child" || isDependent);
     const payload = {
       from: parent || relation === "guardian" ? target : selectedInput,
       to: parent || relation === "guardian" ? selectedInput : target,
-      kind: (parent || relation === "child" ? "parent" : relation) as
+      kind: (parent || relation === "child" ? "parent" : isDependent ? "guardian" : relation) as
         | "parent"
         | "guardian"
         | "spouse",
       parent_role: parent
         ? relation
         : relation === "child"
-          ? "parent"
+          ? resolveParentRole(activePerson)
           : undefined,
+      assign_household_id: isAddingChildOrDependent ? household.id : undefined,
     };
+    const targetHouseholdId = (() => {
+      if (isAddingChildOrDependent) return household.id;
+      if (personSource === "unregistered") return namedHousehold || null;
+      if (other.startsWith("p:")) {
+        return people.find((p) => p.id === Number(other.slice(2)))?.household_id ?? null;
+      }
+      if (other.startsWith("m:")) {
+        return members.find((m) => m.id === Number(other.slice(2)))?.household_id ?? null;
+      }
+      return null;
+    })();
+    const isFromAnotherHousehold = targetHouseholdId !== household.id;
+    const shouldLinkSpouse = canAlsoLinkSpouse && Boolean(activeSpouse);
     void run(
-      () => api.saveFamilyRelationship(payload, editing),
-      "Family relationship saved.",
+      async () => {
+        const firstRes = await api.saveFamilyRelationship(payload, editing);
+        if (shouldLinkSpouse && activeSpouse) {
+          try {
+            await api.saveFamilyRelationship({
+              from: { person_id: activeSpouse.id },
+              to: { person_id: firstRes.to_person_id },
+              kind: "parent",
+              parent_role: resolveParentRole(activeSpouse),
+              assign_household_id: household.id,
+            });
+          } catch (spouseErr: any) {
+            const msg = String(spouseErr?.message || "").toLowerCase();
+            if (!msg.includes("already recorded") && !msg.includes("already linked")) {
+              throw spouseErr;
+            }
+          }
+        }
+        if (isFromAnotherHousehold && !extended) {
+          setExtended(true);
+        }
+      },
+      shouldLinkSpouse && activeSpouse
+        ? `Child added to ${household.name} household and linked to ${activePerson?.name || "parent"} & ${activeSpouse.name}.`
+        : isAddingChildOrDependent
+          ? `${isDependent ? "Dependent" : "Child"} added to ${household.name} household.`
+          : isFromAnotherHousehold && !extended
+            ? "Family relationship saved. Switched to extended view since they belong to another household."
+            : "Family relationship saved.",
     );
   };
   const edit = (edge: FamilyRelationship) => {
     setRemove(null);
+    setError("");
     setEditing(edge.id);
     setSelected(edge.to_person_id);
+    setPersonSource("existing");
+    setPersonSearch("");
+    setName("");
     setOther(`p:${edge.from_person_id}`);
-    setRelation(edge.kind === "parent" ? edge.parent_role! : edge.kind);
+    setRelation(edge.kind === "parent" ? edge.parent_role || "parent" : edge.kind);
     setManage(true);
   };
   const addChildOverlay = () => (
@@ -298,14 +447,32 @@ export function FamilyTreeModal({
       onClick={() => {
         setManage(true);
         setEditing(undefined);
-        setRelation('child');
-        setOther('');
-        setName('');
+        setRelation("child");
+        setPersonSource("existing");
+        setPersonSearch("");
+        setOther("");
+        setName("");
+        setNamedHousehold(household.id);
+        // Default the parent to a spouse in this household (e.g. Father/Husband),
+        // so a child is never accidentally added under another child.
+        const selectedIsSpouse = edges.some(
+          (e) => e.kind === "spouse" && (e.from_person_id === selected || e.to_person_id === selected),
+        );
+        if (!selectedIsSpouse) {
+          const couple = edges.find((e) => {
+            if (e.kind !== "spouse") return false;
+            const a = people.find((p) => p.id === e.from_person_id);
+            const b = people.find((p) => p.id === e.to_person_id);
+            return a?.household_id === household.id || b?.household_id === household.id;
+          });
+          if (couple) setSelected(couple.from_person_id);
+        }
+        setTimeout(() => pickerInputRef.current?.focus(), 50);
       }}
     >
       <span><Plus size={20} aria-hidden="true" /></span>
       <strong>Add Child / Dependent</strong>
-      <small>Link to the selected family member</small>
+      <small>For {activePerson?.name || "selected family member"}</small>
     </button>
   );
   return (
@@ -652,6 +819,8 @@ export function FamilyTreeModal({
                           onClick={() => {
                             setManage(true);
                             setEditing(undefined);
+                            setPersonSource("unregistered");
+                            setPersonSearch("");
                             setOther("");
                             setName(name);
                             setRelation("parent");
@@ -669,10 +838,32 @@ export function FamilyTreeModal({
                   aria-label="Manage family relationships"
                   className="family-manager space-y-4 p-4 border border-indigo-100 rounded-2xl self-start"
                 >
-                  <h3 className="font-semibold text-indigo-950 flex items-center gap-2">
-                    <UserRound aria-hidden="true" className="w-4 h-4" />
-                    Manage Relationships
-                  </h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-semibold text-indigo-950 flex items-center gap-2">
+                        <UserRound aria-hidden="true" className="w-4 h-4" />
+                        {editing
+                          ? "Edit Relationship"
+                          : relation === "child" || relation === "dependent"
+                            ? "Add Child / Dependent"
+                            : "Manage Relationships"}
+                      </h3>
+                      {activePerson && !editing && (
+                        <p className="text-xs text-muted mt-0.5">
+                          Selected: <strong className="text-charcoal">{activePerson.name}</strong>
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close relationship panel"
+                      className="p-1 rounded-lg text-muted hover:text-charcoal hover:bg-gray-100 cursor-pointer"
+                      onClick={() => setManage(false)}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
                   {remove && (
                     <div
                       role="alert"
@@ -682,38 +873,44 @@ export function FamilyTreeModal({
                         Remove this relationship? Both people and their records
                         will remain.
                       </p>
-                      <Button
-                        pending={busy}
-                        onClick={() =>
-                          void run(
-                            () => api.removeFamilyRelationship(remove.id),
-                            "Relationship removed.",
-                          )
-                        }
-                      >
-                        Remove link
-                      </Button>
-                      <Button disabled={busy} onClick={() => setRemove(null)}>
-                        Keep link
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          pending={busy}
+                          onClick={() =>
+                            void run(
+                              () => api.removeFamilyRelationship(remove.id),
+                              "Relationship removed.",
+                            )
+                          }
+                        >
+                          Remove link
+                        </Button>
+                        <Button size="sm" disabled={busy} onClick={() => setRemove(null)}>
+                          Keep link
+                        </Button>
+                      </div>
                     </div>
                   )}
+
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       save();
                     }}
-                    className="space-y-3"
+                    className="space-y-3.5"
                   >
                     <label className="ui-field">
-                      Family person
+                      {relation === "child" ? "Parent" : relation === "dependent" ? "Guardian" : "Selected family member"}
                       <select
                         required
                         disabled={busy || !!editing}
                         className="ui-input mt-1"
                         value={selected || ""}
                         onChange={(e) => {
-                          setSelected(Number(e.target.value));
+                          const nextId = Number(e.target.value);
+                          setSelected(nextId);
+                          if (other === `p:${nextId}`) setOther("");
                           setLinkMember("");
                         }}
                       >
@@ -725,74 +922,176 @@ export function FamilyTreeModal({
                         ))}
                       </select>
                     </label>
+
                     <label className="ui-field">
-                      {editing ? "Relationship to edit" : "Add their"}
+                      {editing ? "Relationship type" : "What are you adding?"}
                       <select
                         className="ui-input mt-1"
                         disabled={busy}
                         value={relation}
                         onChange={(e) => setRelation(e.target.value)}
                       >
+                        <option value="child">Child (son / daughter)</option>
+                        <option value="dependent">Dependent (under guardian)</option>
+                        <option value="spouse">Spouse (husband / wife)</option>
                         <option value="father">Father</option>
                         <option value="mother">Mother</option>
                         <option value="parent">Parent</option>
-                        <option value="child">Child</option>
-                        <option value="spouse">Spouse</option>
                         <option value="guardian">Guardian</option>
                       </select>
                     </label>
-                    <label className="ui-field">
-                      Related person
-                      <select
-                        className="ui-input mt-1"
-                        disabled={busy}
-                        value={other}
-                        onChange={(e) => setOther(e.target.value)}
-                      >
-                        <option value="">Enter an unregistered relative</option>
-                        {people
-                          .filter((p) => p.id !== selected)
-                          .map((p) => (
-                            <option key={`p${p.id}`} value={`p:${p.id}`}>
-                              {p.name} · {p.household_name || "No household"}
-                            </option>
-                          ))}
-                        {members
-                          .filter(
-                            (m) => !people.some((p) => p.member_id === m.id),
-                          )
-                          .map((m) => (
-                            <option key={`m${m.id}`} value={`m:${m.id}`}>
-                              {m.first_name} {m.last_name} ·{" "}
-                              {m.birthdate?.slice(0, 10)} ·{" "}
-                              {households.find((h) => h.id === m.household_id)
-                                ?.name || "No household"}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    {!other && (
-                      <>
+
+                    {/* 2-Tab Person Source Toggle */}
+                    <div className="space-y-2">
+                      <span className="text-xs font-medium text-charcoal block">
+                        Is this person already a registered church member?
+                      </span>
+                      <div className="family-source-tabs" role="group" aria-label="Person registration status">
+                        <button
+                          type="button"
+                          aria-pressed={personSource === "existing"}
+                          disabled={busy}
+                          onClick={() => {
+                            setPersonSource("existing");
+                            setName("");
+                            setTimeout(() => pickerInputRef.current?.focus(), 0);
+                          }}
+                          className={`family-source-tab ${personSource === "existing" ? "is-active" : ""}`}
+                        >
+                          Registered Member
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={personSource === "unregistered"}
+                          disabled={busy}
+                          onClick={() => {
+                            setPersonSource("unregistered");
+                            setOther("");
+                            setPersonSearch("");
+                            setTimeout(() => unregisteredNameRef.current?.focus(), 0);
+                          }}
+                          className={`family-source-tab ${personSource === "unregistered" ? "is-active" : ""}`}
+                        >
+                          Not Yet Registered
+                        </button>
+                      </div>
+                    </div>
+
+                    {personSource === "existing" ? (
+                      <div className="space-y-2">
+                        {other && selectedTargetLabel ? (
+                          <div className="family-selected-person">
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-charcoal truncate">{selectedTargetLabel}</p>
+                              <p className="text-[11px] text-muted">
+                                {other.startsWith("p:") ? "Already in this family tree" : "Registered church member"}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="text-xs font-medium text-indigo hover:underline shrink-0 cursor-pointer"
+                              onClick={() => {
+                                setOther("");
+                                setPersonSearch("");
+                                setTimeout(() => pickerInputRef.current?.focus(), 0);
+                              }}
+                            >
+                              Change
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                ref={pickerInputRef}
+                                type="text"
+                                aria-label="Search registered church members"
+                                disabled={busy}
+                                placeholder="Search member name or household..."
+                                className="ui-input !pl-8 !pr-7 text-xs"
+                                value={personSearch}
+                                onChange={(e) => setPersonSearch(e.target.value)}
+                              />
+                              {personSearch && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label="Clear search"
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-charcoal cursor-pointer"
+                                  onClick={() => setPersonSearch("")}
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                            <div className="family-candidate-list" role="listbox" aria-label="Matching church members">
+                              {existingCandidates.length === 0 ? (
+                                <div className="p-3 text-center space-y-1.5">
+                                  <p className="text-xs text-muted">No matching registered member found.</p>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    className="text-xs font-medium text-indigo hover:underline cursor-pointer"
+                                    onClick={() => {
+                                      setPersonSource("unregistered");
+                                      setName(personSearch.trim());
+                                      setOther("");
+                                      setTimeout(() => unregisteredNameRef.current?.focus(), 0);
+                                    }}
+                                  >
+                                    Add "{personSearch.trim() || "relative"}" as unregistered instead
+                                  </button>
+                                </div>
+                              ) : (
+                                existingCandidates.map((item) => (
+                                  <button
+                                    key={item.value}
+                                    type="button"
+                                    role="option"
+                                    disabled={busy}
+                                    aria-selected={other === item.value}
+                                    onClick={() => {
+                                      setOther(item.value);
+                                      setPersonSearch("");
+                                    }}
+                                    className="family-candidate-row"
+                                  >
+                                    <div className="min-w-0 text-left">
+                                      <p className="text-xs font-medium text-charcoal truncate">{item.name}</p>
+                                      <p className="text-[11px] text-muted truncate">{item.meta}</p>
+                                    </div>
+                                    <span className="family-candidate-tag">{item.tag}</span>
+                                  </button>
+                                ))
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
                         <label className="ui-field">
-                          Relative’s name
+                          Full name *
                           <input
+                            ref={unregisteredNameRef}
                             required
                             maxLength={255}
                             disabled={busy}
+                            placeholder="e.g. Juan Remot"
                             className="ui-input mt-1"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                           />
                         </label>
                         <label className="ui-field">
-                          Relative’s household
+                          Household
                           <select
                             disabled={busy}
                             className="ui-input mt-1"
                             value={namedHousehold || ""}
-                            onChange={(e) =>
-                              setNamedHousehold(Number(e.target.value))
-                            }
+                            onChange={(e) => setNamedHousehold(Number(e.target.value))}
                           >
                             <option value="">Unknown household</option>
                             {households.map((h) => (
@@ -802,34 +1101,96 @@ export function FamilyTreeModal({
                             ))}
                           </select>
                         </label>
-                      </>
+                      </div>
                     )}
-                    <p className="ui-help">
-                      Only this relationship changes. Household assignments stay
-                      the same.
-                    </p>
-                    <Button
-                      type="submit"
-                      variant="primary"
-                      pending={busy}
-                      disabled={!selected || loading}
-                    >
-                      {editing
-                        ? "Save relationship changes"
-                        : "Save relationship"}
-                    </Button>
-                    {editing && (
+
+                    {/* Children are automatically linked to both spouses */}
+                    {canAlsoLinkSpouse && activeSpouse && (
+                      <div className="family-spouse-option">
+                        <Heart className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" style={{ color: "var(--tree-accent)" }} />
+                        <span>
+                          Will be added as child of <strong>{activePerson?.name}</strong> and <strong>{activeSpouse.name}</strong> automatically.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Live Plain-English Preview */}
+                    {activePerson && selectedTargetLabel && (
+                      <div className="family-preview-box" aria-live="polite">
+                        <span className="family-preview-eyebrow">Preview before saving</span>
+                        <p className="text-xs text-charcoal mt-1 leading-relaxed">
+                          {relation === "child" ? (
+                            <>
+                              <strong>{activePerson.name}</strong>{" "}
+                              <span className="text-muted capitalize">({resolveParentRole(activePerson)})</span> →{" "}
+                              <strong>{selectedTargetLabel}</strong> <span className="text-muted">(Child)</span>
+                              {canAlsoLinkSpouse && activeSpouse && (
+                                <span className="block text-[11px] text-indigo-700 mt-0.5">
+                                  + Also linked to {activeSpouse.name} ({resolveParentRole(activeSpouse)})
+                                </span>
+                              )}
+                              {!editing && (
+                                <span className="block text-[11px] text-emerald-700 mt-0.5">
+                                  Added as a member of <strong>{household.name}</strong> household
+                                </span>
+                              )}
+                            </>
+                          ) : relation === "dependent" ? (
+                            <>
+                              <strong>{activePerson.name}</strong> <span className="text-muted">(Guardian)</span> →{" "}
+                              <strong>{selectedTargetLabel}</strong> <span className="text-muted">(Dependent)</span>
+                              {!editing && (
+                                <span className="block text-[11px] text-emerald-700 mt-0.5">
+                                  Added as a member of <strong>{household.name}</strong> household
+                                </span>
+                              )}
+                            </>
+                          ) : relation === "spouse" ? (
+                            <>
+                              <strong>{activePerson.name}</strong> ↔ <strong>{selectedTargetLabel}</strong>{" "}
+                              <span className="text-muted">(Spouses)</span>
+                            </>
+                          ) : (
+                            <>
+                              <strong>{selectedTargetLabel}</strong>{" "}
+                              <span className="text-muted capitalize">({relation})</span> →{" "}
+                              <strong>{activePerson.name}</strong>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2 pt-1">
                       <Button
-                        disabled={busy}
-                        onClick={() => {
-                          setEditing(undefined);
-                          setOther("");
-                        }}
+                        type="submit"
+                        variant="primary"
+                        pending={busy}
+                        disabled={!selected || loading || !selectedTargetLabel}
                       >
-                        Cancel edit
+                        {editing
+                          ? "Save changes"
+                          : relation === "child"
+                            ? "Add child"
+                            : relation === "dependent"
+                              ? "Add dependent"
+                              : "Save relationship"}
                       </Button>
-                    )}
+                      {editing && (
+                        <Button
+                          disabled={busy}
+                          onClick={() => {
+                            setEditing(undefined);
+                            setOther("");
+                            setPersonSearch("");
+                          }}
+                        >
+                          Cancel edit
+                        </Button>
+                      )}
+                    </div>
                   </form>
+
                   {activePerson && !activePerson.member_id && (
                     <div className="border-t border-gray-200 pt-3 space-y-3">
                       <p className="ui-help">
@@ -873,24 +1234,32 @@ export function FamilyTreeModal({
                       </Button>
                     </div>
                   )}
-                  <p className="ui-help">
-                    Husband and Wife connect as spouses. Recorded children connect
-                    to them as parents; guardians connect separately. These roles
-                    come from Edit Household & Family, including named relatives. Other roles need explicit family
-                    links. Manual corrections are preserved.
-                  </p>
-                  {(data.legacy_suggestions?.father_name ||
-                    data.legacy_suggestions?.mother_name) && (
-                    <p className="ui-help">
-                      Recorded household names:{" "}
-                      {[
-                        data.legacy_suggestions.father_name,
-                        data.legacy_suggestions.mother_name,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </p>
-                  )}
+
+                  <details className="border-t border-gray-200 pt-2.5 text-xs text-muted">
+                    <summary className="cursor-pointer font-medium text-charcoal hover:text-indigo select-none">
+                      How household links work
+                    </summary>
+                    <div className="mt-2 space-y-1.5 leading-relaxed">
+                      <p>
+                        Only the relationship link changes here — household assignments stay the same.
+                      </p>
+                      <p>
+                        Husband and Wife connect as spouses. Recorded children connect to them as parents; guardians connect separately. Manual corrections are preserved.
+                      </p>
+                      {(data.legacy_suggestions?.father_name ||
+                        data.legacy_suggestions?.mother_name) && (
+                        <p>
+                          Recorded household names:{" "}
+                          {[
+                            data.legacy_suggestions.father_name,
+                            data.legacy_suggestions.mother_name,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  </details>
                 </section>
               )}
             </div>

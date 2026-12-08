@@ -495,7 +495,7 @@ export const api = {
   getHouseholdsPage: (params: ListQuery, signal?: AbortSignal) => request<ListPage<Household>>(`/households?${listQuery(params)}`, { signal }),
   getFamilyTree: (id: number, extended = false) => request<FamilyTreeResponse>(`/family/households/${id}/tree?scope=${extended ? "extended" : "household"}`),
   getMemberParents: (id: number) => request<MemberParentsResponse>(`/family/members/${id}/parents`),
-  saveFamilyRelationship: (data: {from:FamilyPersonInput;to:FamilyPersonInput;kind:FamilyKind;parent_role?:string}, id?:number) => request<{id:number}>(`/family/relationships${id ? `/${id}` : ''}`, {method:id?'PUT':'POST',body:JSON.stringify(data)}),
+  saveFamilyRelationship: (data: {from:FamilyPersonInput;to:FamilyPersonInput;kind:FamilyKind;parent_role?:string;assign_household_id?:number}, id?:number) => request<{id:number;from_person_id:number;to_person_id:number}>(`/family/relationships${id ? `/${id}` : ''}`, {method:id?'PUT':'POST',body:JSON.stringify(data)}),
   removeFamilyRelationship: (id:number) => request<{message:string}>(`/family/relationships/${id}`,{method:'DELETE'}),
   linkFamilyPerson: (id:number,member_id:number) => request<{id:number}>(`/family/people/${id}/member`,{method:'PUT',body:JSON.stringify({member_id})}),
   getHousehold: (id: number) => request<Household>(`/households/${id}`),
@@ -1239,4 +1239,37 @@ export const api = {
     request<import("./types").PlanNeed>(`/plans/${planId}/needs/${needId}`, { method: "PATCH", body: JSON.stringify(body) }),
   deletePlanNeed: (planId: number, needId: number) =>
     request<{ message: string }>(`/plans/${planId}/needs/${needId}`, { method: "DELETE" }),
+
+  // Church Milestones (Our Story)
+  getAdminMilestones: () =>
+    request<import("./types").ChurchMilestone[]>("/milestones/admin"),
+  createMilestone: (body: {
+    year?: number | null;
+    title: string;
+    description: string;
+    photo_url?: string | null;
+    photo_alt?: string | null;
+    photo_caption?: string | null;
+    is_present?: boolean;
+    is_published?: boolean;
+    sort_order?: number;
+  }) =>
+    request<import("./types").ChurchMilestone>("/milestones", { method: "POST", body: JSON.stringify(body) }),
+  updateMilestone: (
+    id: number,
+    body: Partial<{
+      year: number | null;
+      title: string;
+      description: string;
+      photo_url: string | null;
+      photo_alt: string | null;
+      photo_caption: string | null;
+      is_present: boolean;
+      is_published: boolean;
+      sort_order: number;
+    }>
+  ) =>
+    request<import("./types").ChurchMilestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteMilestone: (id: number) =>
+    request<{ message: string }>(`/milestones/${id}`, { method: "DELETE" }),
 };

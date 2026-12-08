@@ -1410,3 +1410,18 @@ export interface PlanVolunteer {
   email?: string | null;
   ministry_names?: string | null;
 }
+
+export interface ChurchMilestone {
+  id: number;
+  year: number | null;
+  title: string;
+  description: string;
+  photo_url: string | null;
+  photo_alt: string | null;
+  photo_caption: string | null;
+  is_present: boolean;
+  is_published: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}

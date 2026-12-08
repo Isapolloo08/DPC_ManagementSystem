@@ -1,15 +1,15 @@
 @layer base {
   :root {
-    --bg: #F4F6F9;
-    --surface: #FFFFFF;
-    --surface-2: #F8FAFC;
-    --border: #E4E7EC;
-    --text: #101828;
-    --text-muted: #667085;
-    --shadow-card: 0 1px 2px rgba(16,24,40,.06);
-    --shadow-brand-icon: 0 4px 10px rgba(44,57,104,.16), inset 0 1px 0 rgba(255,255,255,.15);
-    --shadow-dialog: 0 16px 48px rgba(0,0,0,.2);
-    --dialog-overlay: rgba(19,25,44,.6);
+    --bg: #EAEEF4;
+    --surface: #F7F9FC;
+    --surface-2: #EFF3F8;
+    --border: #DCE2EC;
+    --text: #162033;
+    --text-muted: #5F6B7E;
+    --shadow-card: 0 1px 2px rgba(22, 32, 51, .05);
+    --shadow-brand-icon: 0 4px 10px rgba(44, 57, 104, .16), inset 0 1px 0 rgba(255, 255, 255, .15);
+    --shadow-dialog: 0 16px 48px rgba(0, 0, 0, .2);
+    --dialog-overlay: rgba(19, 25, 44, .6);
     --gold: #D9A441;
     --accent: var(--gold);
     --on-gold: #3B2300;
@@ -43,26 +43,36 @@
     --attention-text: #B42318;
     --attention-border: #FECDCA;
   }
+
+  /* Soft Cool Mist light-mode surface mapping (keeps Dark Mode untouched) */
+  :root:not(.dark) {
+    --surface-white-DEFAULT: 247 249 252;
+    --surface-gray-50: 239 243 248;
+    --surface-slate-50: 239 243 248;
+    --surface-stone-50: 239 243 248;
+    --surface-gray-100: 230 236 244;
+  }
+
   :root.dark {
     --bg: #0B1220;
     --surface: #111A2C;
     --surface-2: #17233A;
-    --border: rgba(255,255,255,.08);
+    --border: rgba(255, 255, 255, .08);
     --text: #F2F4F7;
     --text-muted: #98A2B3;
     --gold: #E5B84B;
-    --status-success-bg: rgba(18,183,106,.16);
+    --status-success-bg: rgba(18, 183, 106, .16);
     --status-success-text: #75E0A7;
-    --status-success-border: rgba(18,183,106,.35);
-    --status-warning-bg: rgba(245,181,68,.16);
+    --status-success-border: rgba(18, 183, 106, .35);
+    --status-warning-bg: rgba(245, 181, 68, .16);
     --status-warning-text: #FEC84B;
-    --status-warning-border: rgba(245,181,68,.35);
-    --status-info-bg: rgba(46,144,250,.16);
+    --status-warning-border: rgba(245, 181, 68, .35);
+    --status-info-bg: rgba(46, 144, 250, .16);
     --status-info-text: #B2DDFF;
-    --status-info-border: rgba(46,144,250,.35);
+    --status-info-border: rgba(46, 144, 250, .35);
     --nav-active-bg: var(--navy);
-    --attention-bg: rgba(240,68,56,.16);
+    --attention-bg: rgba(240, 68, 56, .16);
     --attention-text: #FDA29B;
-    --attention-border: rgba(240,68,56,.35);
+    --attention-border: rgba(240, 68, 56, .35);
   }
 }
