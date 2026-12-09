@@ -382,6 +382,7 @@ export async function initSchema(options: { emptyInstallation?: boolean; strict?
         ADD COLUMN IF NOT EXISTS family_details TEXT,
         ADD COLUMN IF NOT EXISTS application_date DATE,
         ADD COLUMN IF NOT EXISTS civil_status VARCHAR(50) DEFAULT 'Single',
+        ADD COLUMN IF NOT EXISTS has_children BOOLEAN DEFAULT FALSE,
         ADD COLUMN IF NOT EXISTS spouse_name VARCHAR(255),
         ADD COLUMN IF NOT EXISTS spouse_id INT REFERENCES members(id) ON DELETE SET NULL,
         ADD COLUMN IF NOT EXISTS is_baptized BOOLEAN DEFAULT FALSE,
@@ -948,6 +949,7 @@ export async function initSchema(options: { emptyInstallation?: boolean; strict?
       const invitationMembersPath = getMigrationFilePath("021_invitation_member_responses.sql");
       if (!invitationMembersPath) throw new Error("Missing invitation member migration 021");
       await sql.unsafe(fs.readFileSync(invitationMembersPath, "utf-8"));
+      await sql.unsafe("ALTER TABLE event_invitation_responses ADD COLUMN IF NOT EXISTS edit_token VARCHAR(64)");
       const eventMinistriesPath = getMigrationFilePath("022_event_ministries.sql");
       if (!eventMinistriesPath) throw new Error("Missing event ministries migration 022");
       await sql.unsafe(fs.readFileSync(eventMinistriesPath, "utf-8"));

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { NavTab } from "../components/layout/Sidebar";
 import { ChurchOverview, ChurchOverviewCards, MinistryDistribution } from "../components/dashboard/ChurchOverview";
+import { MinistryTransitionsModal, AgingOutMemberItem } from "../components/dashboard/MinistryTransitionsModal";
 import { VolunteerDashboard } from "./volunteer/VolunteerDashboard";
 import { LeaderDashboardPage } from "./leader/LeaderDashboardPage";
 
@@ -42,7 +43,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpen
   const [ministryView, setMinistryView] = useState<"directory" | "chart">("directory");
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [upcomingEvents, setUpcomingEvents] = useState<EventItem[]>([]);
-  const [agingOutMembers, setAgingOutMembers] = useState<(Member & { current_age: number; suggested_next_ministry: Ministry })[]>([]);
+  const [agingOutMembers, setAgingOutMembers] = useState<AgingOutMemberItem[]>([]);
+  const [showTransitionsModal, setShowTransitionsModal] = useState<boolean>(false);
+  const [transitionModalSearch, setTransitionModalSearch] = useState<string>("");
+  const [promotingMemberId, setPromotingMemberId] = useState<number | null>(null);
+  const [isBulkPromoting, setIsBulkPromoting] = useState<boolean>(false);
   const [birthdaySummary, setBirthdaySummary] = useState<BirthdaySummary | null>(null);
   const [bibleStudyGroups, setBibleStudyGroups] = useState<BibleStudyGroup[]>([]);
   const [unenrolledMembers, setUnenrolledMembers] = useState<Member[]>([]);
@@ -85,6 +90,39 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpen
   useSocketEvent("duty:changed", () => loadDashboard());
   useSocketEvent("groups:changed", () => loadDashboard());
   useSocketEvent("communications:changed", () => loadDashboard());
+
+  const handlePromoteOneMember = async (member: AgingOutMemberItem) => {
+    if (!member.suggested_next_ministry) return;
+    setPromotingMemberId(member.id);
+    try {
+      await api.updateMember(member.id, { ministry_id: member.suggested_next_ministry.id });
+      setAgingOutMembers((prev) => prev.filter((m) => m.id !== member.id));
+      setNominationToast(`Promoted ${member.first_name} ${member.last_name} to ${member.suggested_next_ministry.name}.`);
+      setTimeout(() => setNominationToast(null), 4000);
+      await loadDashboard();
+    } catch (err: any) {
+      setNominationToast(err?.message || "Failed to promote member.");
+      setTimeout(() => setNominationToast(null), 4000);
+    } finally {
+      setPromotingMemberId(null);
+    }
+  };
+
+  const handlePromoteAllMembers = async () => {
+    setIsBulkPromoting(true);
+    try {
+      const res = await api.autoTransitionAgingOut();
+      setNominationToast(res.message || "Members promoted successfully.");
+      setTimeout(() => setNominationToast(null), 4000);
+      setShowTransitionsModal(false);
+      await loadDashboard();
+    } catch (err: any) {
+      setNominationToast(err?.message || "Failed to auto-promote members.");
+      setTimeout(() => setNominationToast(null), 4000);
+    } finally {
+      setIsBulkPromoting(false);
+    }
+  };
 
   const loadDashboard = async () => {
     guideData.clearError();
@@ -273,36 +311,89 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onOpen
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h3 className="text-sm font-semibold text-indigo-950 tracking-tight">Ministry Transition Required</h3>
                 <span className="text-[12px] font-medium uppercase tracking-wider bg-rose-600 text-white px-2.5 py-0.5 rounded-full shadow-xs">
-                  {agingOutMembers.length} Members Aging Out
+                  {agingOutMembers.length} {agingOutMembers.length === 1 ? "Member" : "Members"} Ready
                 </span>
               </div>
               <p className="text-xs text-charcoal/80 mt-1">
-                The following disciples have reached their ministry's age limit and are ready to be promoted:
+                The following disciples qualify for their next ministry and are ready to be promoted:
               </p>
               <div className="flex flex-wrap gap-2 mt-2.5">
                 {agingOutMembers.slice(0, 3).map((m) => (
-                  <span
+                  <button
                     key={m.id}
-                    className="inline-flex items-center gap-1.5 bg-white/90 backdrop-blur-xs border border-amber-300 text-indigo-950 text-xs px-3 py-1 rounded-xl font-medium shadow-xs"
+                    type="button"
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem("dpc_open_member_details_id", String(m.id));
+                      } catch {}
+                      onNavigate("members");
+                    }}
+                    title="Open member details in Members & Families"
+                    className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white backdrop-blur-xs border border-amber-300 text-indigo-950 text-xs px-3 py-1 rounded-xl font-medium shadow-xs cursor-pointer transition-colors"
                   >
                     <span>{m.first_name} {m.last_name} (Age {m.current_age})</span>
                     <ArrowRight className="w-3.5 h-3.5 text-amber-600" />
                     <strong className="text-indigo-700">{m.suggested_next_ministry?.name || "Next Ministry"}</strong>
-                  </span>
+                  </button>
                 ))}
+                {agingOutMembers.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTransitionModalSearch("");
+                      setShowTransitionsModal(true);
+                    }}
+                    className="inline-flex items-center gap-1 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/60 text-amber-900 dark:text-amber-200 text-xs px-3 py-1 rounded-xl font-semibold cursor-pointer transition-colors"
+                  >
+                    +{agingOutMembers.length - 3} more
+                  </button>
+                )}
               </div>
             </div>
           </div>
 
-          <button
-            onClick={() => onNavigate("members")}
-            className="self-start md:self-center px-4 py-2.5 bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium rounded-2xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 shrink-0 cursor-pointer active:scale-95"
-          >
-            <span>Review Transitions</span>
-            <ArrowRight className="w-4 h-4 text-amber-700" />
-          </button>
+          <div className="self-start md:self-center flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              disabled={isBulkPromoting}
+              onClick={() => void handlePromoteAllMembers()}
+              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-semibold rounded-2xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{isBulkPromoting ? "Promoting..." : agingOutMembers.length === 1 ? "Auto-Promote" : `Promote All (${agingOutMembers.length})`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTransitionModalSearch("");
+                setShowTransitionsModal(true);
+              }}
+              className="px-4 py-2.5 bg-white hover:bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium rounded-2xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+            >
+              <span>Review Transitions</span>
+              <ArrowRight className="w-4 h-4 text-amber-700" />
+            </button>
+          </div>
         </div>
       )}
+
+      <MinistryTransitionsModal
+        open={showTransitionsModal}
+        members={agingOutMembers}
+        initialSearch={transitionModalSearch}
+        promotingId={promotingMemberId}
+        isBulkPromoting={isBulkPromoting}
+        onClose={() => setShowTransitionsModal(false)}
+        onViewMember={(member) => {
+          try {
+            sessionStorage.setItem("dpc_open_member_details_id", String(member.id));
+          } catch {}
+          setShowTransitionsModal(false);
+          onNavigate("members");
+        }}
+        onPromoteOne={handlePromoteOneMember}
+        onPromoteAll={handlePromoteAllMembers}
+      />
 
       {/* 🌊 Water Baptism Candidate Readiness & 1-Click Nomination Alert Banner */}
       {baptismCandidateData && baptismCandidateData.counts.total_qualified > 0 && (

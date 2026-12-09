@@ -213,7 +213,12 @@ function SystemConfigurationDialog({ onClose, onConfigSaved }: Props) {
         <summary tabIndex={0} className="cursor-pointer flex items-center justify-between text-sm font-medium text-indigo-950 list-none rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">Connection details<ChevronDown aria-hidden="true" className="w-4 h-4 group-open:rotate-180 transition-transform" /></summary>
         <div className="pt-4 space-y-3">
           <p className="ui-help">Currently saved connection. Changes above take effect after saving.</p>
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted mb-1">Current API address</p><code className="text-xs break-all select-text">{getApiBase()}</code></div>{copyButton(getApiBase(), "current API address")}</div>
+          {(() => {
+            const savedAddress = getApiBase().replace(/\/api\/?$/i, "");
+            return (
+              <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs text-muted mb-1">Current server address</p><code className="text-xs break-all select-text">{savedAddress}</code></div>{copyButton(savedAddress, "current server address")}</div>
+            );
+          })()}
           <p className="ui-help">Cloud sync creates an offsite copy of your data. It is managed separately from this server connection.</p>
           <Button size="sm" disabled={busy} onClick={() => setCloudOpen(true)}><Cloud aria-hidden="true" className="w-4 h-4" />Open cloud sync</Button>
         </div>

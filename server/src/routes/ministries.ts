@@ -3,6 +3,7 @@ import { db } from "../db/schema";
 import { authMiddleware, AuthRequest, requireRoles, logAuditAction } from "../middleware/auth";
 import { emitRealtimeEvent } from "../socket";
 import { cache, cacheMiddleware } from "../utils/cache";
+import { resolveSuggestedMinistry } from "../utils/ministryPlacement";
 
 const router = Router();
 
@@ -19,26 +20,25 @@ export function calculateAge(birthdateStr: string): number {
   return age;
 }
 
-// Auto-suggest ministry based on birthdate
+// Auto-suggest ministry based on birthdate, civil status, and whether widowed/separated has children
 router.get("/suggest", async (req: Request, res: Response) => {
   try {
-    const { birthdate } = req.query;
+    const { birthdate, civil_status, has_children } = req.query;
     if (!birthdate || typeof birthdate !== "string") {
       return res.status(400).json({ error: "birthdate query param is required (YYYY-MM-DD)" });
     }
 
     const age = calculateAge(birthdate);
     const ministries = await db.all("SELECT * FROM ministries ORDER BY min_age ASC");
+    const hasChildren =
+      has_children === "true" || has_children === "1";
 
-    let matched = ministries.find(m => {
-      const min = m.min_age ?? 0;
-      const max = m.max_age ?? 999;
-      return age >= min && age <= max;
+    const matched = resolveSuggestedMinistry({
+      age,
+      civilStatus: typeof civil_status === "string" ? civil_status : "Single",
+      hasChildren,
+      ministries,
     });
-
-    if (!matched && ministries.length > 0) {
-      matched = ministries[ministries.length - 1];
-    }
 
     res.json({
       calculated_age: age,

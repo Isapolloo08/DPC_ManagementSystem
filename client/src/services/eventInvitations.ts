@@ -14,6 +14,15 @@ export interface InvitationOverview {
 export interface PublicInvitation {
   title: string; description: string | null; start_time: string; end_time: string;
   location: string | null; deadline: string; personal: boolean; member_name: string; accepting: boolean; ministry_name?: string;
+  existingResponse?: {
+    name: string;
+    contact: string;
+    answer: InvitationAnswer;
+    reason: string;
+    member_id: number | null;
+    attendeeType: 'member' | 'guest';
+  } | null;
+  invalidEditToken?: boolean;
 }
 export interface InvitationMember { id: number; name: string }
 
@@ -30,10 +39,11 @@ async function publicRequest<T>(path: string, body?: unknown): Promise<T> {
   return result;
 }
 export const publicInvitations = {
-  get: (token: string) => publicRequest<PublicInvitation>(token),
+  get: (token: string, editToken?: string) =>
+    publicRequest<PublicInvitation>(editToken ? `${token}?edit=${encodeURIComponent(editToken)}` : token),
   members: (token: string, search: string) => publicRequest<{ members: InvitationMember[] }>(`${token}/members?search=${encodeURIComponent(search)}`),
-  respond: (token: string, payload: { name: string; contact: string; answer: InvitationAnswer; reason: string; responseKey: string; attendeeType?: 'member' | 'guest'; member_id?: number }) =>
-    publicRequest<{ message: string; responseKey?: string }>(token, payload),
+  respond: (token: string, payload: { name: string; contact: string; answer: InvitationAnswer; reason: string; responseKey: string; attendeeType?: 'member' | 'guest'; member_id?: number; editToken?: string; originUrl?: string }) =>
+    publicRequest<{ message: string; responseKey?: string; emailQueued?: boolean }>(token, payload),
 };
 
 export function invitationUrl(base: string, token: string) {

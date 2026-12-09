@@ -404,18 +404,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
       { name: "Elementary", age: "6-12 yrs", color: "bg-[var(--ministry-elementary)]" },
       { name: "Highschool", age: "13-16 yrs", color: "bg-[var(--ministry-highschool)]" },
       { name: "Youth", age: "17-21 yrs", color: "bg-[var(--ministry-youth)]" },
-      { name: "Young Adult", age: "22-35 yrs", color: "bg-[var(--ministry-young-adult)]" },
-      { name: "Junior Adult", age: "36-55 yrs", color: "bg-[var(--ministry-junior-adult)]" },
-      { name: "Old Adult", age: "56+ yrs", color: "bg-[var(--ministry-old-adult)]" },
+      { name: "Young Adult", age: "22+ · Single", color: "bg-[var(--ministry-young-adult)]" },
+      { name: "Junior Adult", age: "Married · <56", color: "bg-[var(--ministry-junior-adult)]" },
+      { name: "Old Adult", age: "Married · 56+", color: "bg-[var(--ministry-old-adult)]" },
     ].filter(m => user.ministries.some(um => um.name.toLowerCase().includes(m.name.toLowerCase())))
     : [
       { name: "Kinder", age: "3-5 yrs", color: "bg-[var(--ministry-kinder)]" },
       { name: "Elementary", age: "6-12 yrs", color: "bg-[var(--ministry-elementary)]" },
       { name: "Highschool", age: "13-16 yrs", color: "bg-[var(--ministry-highschool)]" },
       { name: "Youth", age: "17-21 yrs", color: "bg-[var(--ministry-youth)]" },
-      { name: "Young Adult", age: "22-35 yrs", color: "bg-[var(--ministry-young-adult)]" },
-      { name: "Junior Adult", age: "36-55 yrs", color: "bg-[var(--ministry-junior-adult)]" },
-      { name: "Old Adult", age: "56+ yrs", color: "bg-[var(--ministry-old-adult)]" },
+      { name: "Young Adult", age: "22+ · Single", color: "bg-[var(--ministry-young-adult)]" },
+      { name: "Junior Adult", age: "Married · <56", color: "bg-[var(--ministry-junior-adult)]" },
+      { name: "Old Adult", age: "Married · 56+", color: "bg-[var(--ministry-old-adult)]" },
     ]
   );
 

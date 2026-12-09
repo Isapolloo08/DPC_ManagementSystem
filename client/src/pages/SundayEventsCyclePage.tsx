@@ -8,7 +8,7 @@ import { Button } from "../components/common/Button";
 import { ViewportOverlay } from "../components/common/ViewportOverlay";
 import { CalendarDays as UICalendarDays, Check as UICheck, MapPin as UIMapPin, RefreshCw as UIRefreshCw } from "lucide-react";
 import { ModalPanel } from "../components/common/ModalPanel";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../api";
@@ -430,77 +430,122 @@ export const SundayEventsCyclePage: React.FC = () => {
     }
   };
 
-  // Process and Filter Data
-  const recurringEvents = cycleData?.events || [];
+  // Process and Filter Data (memoized so typing in modal inputs never recalculates 1,000+ events)
+  const recurringEvents = useMemo(() => cycleData?.events || [], [cycleData]);
 
   // Filter Regular Events for Selected Year
-  const yearRegularEvents = regularEvents.filter((e) => {
-    if (!e.start_time) return false;
-    const yr = new Date(e.start_time).getFullYear();
-    return yr === selectedYear;
-  });
+  const yearRegularEvents = useMemo(
+    () =>
+      regularEvents.filter((e) => {
+        if (!e.start_time) return false;
+        const yr = new Date(e.start_time).getFullYear();
+        return yr === selectedYear;
+      }),
+    [regularEvents, selectedYear]
+  );
+
+  // Pre-group events by month ONCE with pre-formatted dates (avoids 12,000+ Date calls per keystroke)
+  const monthBuckets = useMemo(() => {
+    const recByMonth: RecurringSundayEvent[][] = Array.from({ length: 12 }, () => []);
+    const oneTimeByMonth: { event: EventItem; formattedDay: string }[][] = Array.from({ length: 12 }, () => []);
+    for (const e of recurringEvents) {
+      if (e.month >= 1 && e.month <= 12) recByMonth[e.month - 1].push(e);
+    }
+    for (const e of yearRegularEvents) {
+      const d = new Date(e.start_time);
+      const idx = d.getMonth();
+      if (idx >= 0 && idx < 12) {
+        oneTimeByMonth[idx].push({
+          event: e,
+          formattedDay: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        });
+      }
+    }
+    return { recByMonth, oneTimeByMonth };
+  }, [recurringEvents, yearRegularEvents]);
 
   // Filter Recurring Events
-  const filteredRecurring = recurringEvents.filter((evt) => {
-    if (selectedTypeFilter === "one_time") return false;
+  const filteredRecurring = useMemo(
+    () =>
+      recurringEvents.filter((evt) => {
+        if (selectedTypeFilter === "one_time") return false;
 
-    if (selectedQuarter === "Q1" && !(evt.month >= 1 && evt.month <= 3)) return false;
-    if (selectedQuarter === "Q2" && !(evt.month >= 4 && evt.month <= 6)) return false;
-    if (selectedQuarter === "Q3" && !(evt.month >= 7 && evt.month <= 9)) return false;
-    if (selectedQuarter === "Q4" && !(evt.month >= 10 && evt.month <= 12)) return false;
+        if (selectedQuarter === "Q1" && !(evt.month >= 1 && evt.month <= 3)) return false;
+        if (selectedQuarter === "Q2" && !(evt.month >= 4 && evt.month <= 6)) return false;
+        if (selectedQuarter === "Q3" && !(evt.month >= 7 && evt.month <= 9)) return false;
+        if (selectedQuarter === "Q4" && !(evt.month >= 10 && evt.month <= 12)) return false;
 
-    if (selectedMinistryFilter !== "all") {
-      const minMatch = evt.target_ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase()) ||
-        evt.db_ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase());
-      if (!minMatch) return false;
-    }
+        if (selectedMinistryFilter !== "all") {
+          const minMatch = evt.target_ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase()) ||
+            evt.db_ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase());
+          if (!minMatch) return false;
+        }
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const match = evt.title.toLowerCase().includes(q) ||
-        (evt.description || "").toLowerCase().includes(q) ||
-        (evt.target_ministry_name || "").toLowerCase().includes(q) ||
-        MONTH_NAMES[evt.month - 1].toLowerCase().includes(q);
-      if (!match) return false;
-    }
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const match = evt.title.toLowerCase().includes(q) ||
+            (evt.description || "").toLowerCase().includes(q) ||
+            (evt.target_ministry_name || "").toLowerCase().includes(q) ||
+            MONTH_NAMES[evt.month - 1].toLowerCase().includes(q);
+          if (!match) return false;
+        }
 
-    return true;
-  });
+        return true;
+      }),
+    [recurringEvents, selectedTypeFilter, selectedQuarter, selectedMinistryFilter, searchQuery]
+  );
 
   // Filter One-Time Events
-  const filteredOneTime = yearRegularEvents.filter((evt) => {
-    if (selectedTypeFilter === "recurring") return false;
+  const filteredOneTime = useMemo(
+    () =>
+      yearRegularEvents.filter((evt) => {
+        if (selectedTypeFilter === "recurring") return false;
 
-    const eventMonth = new Date(evt.start_time).getMonth() + 1;
+        const eventMonth = new Date(evt.start_time).getMonth() + 1;
 
-    if (selectedQuarter === "Q1" && !(eventMonth >= 1 && eventMonth <= 3)) return false;
-    if (selectedQuarter === "Q2" && !(eventMonth >= 4 && eventMonth <= 6)) return false;
-    if (selectedQuarter === "Q3" && !(eventMonth >= 7 && eventMonth <= 9)) return false;
-    if (selectedQuarter === "Q4" && !(eventMonth >= 10 && eventMonth <= 12)) return false;
+        if (selectedQuarter === "Q1" && !(eventMonth >= 1 && eventMonth <= 3)) return false;
+        if (selectedQuarter === "Q2" && !(eventMonth >= 4 && eventMonth <= 6)) return false;
+        if (selectedQuarter === "Q3" && !(eventMonth >= 7 && eventMonth <= 9)) return false;
+        if (selectedQuarter === "Q4" && !(eventMonth >= 10 && eventMonth <= 12)) return false;
 
-    if (selectedMinistryFilter !== "all") {
-      const minMatch = evt.ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase());
-      if (!minMatch) return false;
-    }
+        if (selectedMinistryFilter !== "all") {
+          const minMatch = evt.ministry_name?.toLowerCase().includes(selectedMinistryFilter.toLowerCase());
+          if (!minMatch) return false;
+        }
 
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const match = evt.title.toLowerCase().includes(q) ||
-        (evt.description || "").toLowerCase().includes(q) ||
-        (evt.location || "").toLowerCase().includes(q) ||
-        (evt.ministry_name || "").toLowerCase().includes(q);
-      if (!match) return false;
-    }
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const match = evt.title.toLowerCase().includes(q) ||
+            (evt.description || "").toLowerCase().includes(q) ||
+            (evt.location || "").toLowerCase().includes(q) ||
+            (evt.ministry_name || "").toLowerCase().includes(q);
+          if (!match) return false;
+        }
 
-    return true;
-  });
+        return true;
+      }),
+    [yearRegularEvents, selectedTypeFilter, selectedQuarter, selectedMinistryFilter, searchQuery]
+  );
 
-  const celebrationPage = useListPagination([...filteredRecurring.map(evt => ({ kind: "recurring", id: evt.id })), ...filteredOneTime.map(evt => ({ kind: "one_time", id: evt.id }))], JSON.stringify([selectedYear, selectedTypeFilter, selectedQuarter, selectedMinistryFilter, searchQuery]));
-  const visibleRecurring = filteredRecurring.filter(evt => celebrationPage.items.some(item => item.kind === "recurring" && item.id === evt.id));
-  const visibleOneTime = filteredOneTime.filter(evt => celebrationPage.items.some(item => item.kind === "one_time" && item.id === evt.id));
+  const combinedPaginationItems = useMemo(
+    () => [
+      ...filteredRecurring.map(evt => ({ kind: "recurring" as const, id: evt.id })),
+      ...filteredOneTime.map(evt => ({ kind: "one_time" as const, id: evt.id })),
+    ],
+    [filteredRecurring, filteredOneTime]
+  );
+  const celebrationPage = useListPagination(combinedPaginationItems, JSON.stringify([selectedYear, selectedTypeFilter, selectedQuarter, selectedMinistryFilter, searchQuery]));
+  const visibleRecurring = useMemo(() => {
+    const idSet = new Set(celebrationPage.items.filter(item => item.kind === "recurring").map(item => item.id));
+    return filteredRecurring.filter(evt => idSet.has(evt.id));
+  }, [filteredRecurring, celebrationPage.items]);
+  const visibleOneTime = useMemo(() => {
+    const idSet = new Set(celebrationPage.items.filter(item => item.kind === "one_time").map(item => item.id));
+    return filteredOneTime.filter(evt => idSet.has(evt.id));
+  }, [filteredOneTime, celebrationPage.items]);
   const totalCount = filteredRecurring.length + filteredOneTime.length;
   const guideData = useGuideDataState("celebrations", { loading, count: totalCount, filtered: recurringEvents.length + regularEvents.length > 0 || Boolean(searchQuery), retry: loadAllEvents });
-  const syncedCount = recurringEvents.filter(e => e.is_synced_to_calendar).length;
+  const syncedCount = useMemo(() => recurringEvents.filter(e => e.is_synced_to_calendar).length, [recurringEvents]);
 
   return (
     <div className="celebrations-page space-y-5 max-w-7xl mx-auto pb-12 animate-in fade-in duration-300">
@@ -573,12 +618,12 @@ export const SundayEventsCyclePage: React.FC = () => {
         <div className="celebrations-months grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
           {MONTH_NAMES.map((mName, idx) => {
             const mNum = idx + 1;
-            const monthRecurring = recurringEvents.filter((e) => e.month === mNum);
-            const monthOneTime = yearRegularEvents.filter((e) => {
-              const d = new Date(e.start_time);
-              return d.getMonth() + 1 === mNum;
-            });
+            const monthRecurring = monthBuckets.recByMonth[idx];
+            const monthOneTime = monthBuckets.oneTimeByMonth[idx];
             const monthItemCount = monthRecurring.length + monthOneTime.length;
+            const maxOneTimePreview = Math.max(0, 8 - monthRecurring.length);
+            const visibleMonthOneTime = monthOneTime.slice(0, maxOneTimePreview);
+            const hiddenOneTimeCount = Math.max(0, monthOneTime.length - visibleMonthOneTime.length);
             const isCurrentMonth = new Date().getMonth() + 1 === mNum && new Date().getFullYear() === selectedYear;
 
             return (
@@ -625,27 +670,28 @@ export const SundayEventsCyclePage: React.FC = () => {
                       </div>
                     ))}
 
-                    {/* One-Time Events */}
-                    {monthOneTime.map((oe) => {
-                      const d = new Date(oe.start_time);
-                      const formattedDay = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-                      return (
-                        <div
-                          key={`one-${oe.id}`}
-                          className="celebrations-month-entry p-2 rounded-lg text-xs leading-tight"
-                          title={`[Event] ${oe.title} — ${formattedDay}`}
-                        >
-                          <div className="font-medium text-indigo-950 truncate flex items-center gap-1">
-                            <CalendarDays className="w-2.5 h-2.5 text-indigo-600 shrink-0" />
-                            <span className="truncate">{oe.title}</span>
-                          </div>
-                          <div className="text-[12px] text-muted flex items-center justify-between mt-0.5">
-                            <span>{formattedDay}</span>
-                            <span className="text-indigo-600 font-medium">{oe.location ? <><UIMapPin aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /></> : ""}</span>
-                          </div>
+                    {/* One-Time Events (capped per month card to keep DOM light with 1,000+ events) */}
+                    {visibleMonthOneTime.map(({ event: oe, formattedDay }) => (
+                      <div
+                        key={`one-${oe.id}`}
+                        className="celebrations-month-entry p-2 rounded-lg text-xs leading-tight"
+                        title={`[Event] ${oe.title} — ${formattedDay}`}
+                      >
+                        <div className="font-medium text-indigo-950 truncate flex items-center gap-1">
+                          <CalendarDays className="w-2.5 h-2.5 text-indigo-600 shrink-0" />
+                          <span className="truncate">{oe.title}</span>
                         </div>
-                      );
-                    })}
+                        <div className="text-[12px] text-muted flex items-center justify-between mt-0.5">
+                          <span>{formattedDay}</span>
+                          <span className="text-indigo-600 font-medium">{oe.location ? <><UIMapPin aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /></> : ""}</span>
+                        </div>
+                      </div>
+                    ))}
+                    {hiddenOneTimeCount > 0 && (
+                      <div className="text-[11px] text-muted font-medium px-2 py-1 text-center">
+                        +{hiddenOneTimeCount} more events in {mName}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="text-[12px] text-muted italic py-1">No events scheduled</div>

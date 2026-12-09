@@ -342,8 +342,10 @@ function GuideSandboxWorkspace() {
 }
 
 export function App() {
-  const invitationToken = window.location.hash.match(/^#\/invite\/([a-f0-9]{64})$/)?.[1];
-  if (window.location.hash.startsWith("#/invite/")) return <EventInvitationPage token={invitationToken || ""} />;
+  const inviteMatch = window.location.hash.match(/^#\/invite\/([a-f0-9]{64})(?:\?(.*))?$/);
+  const invitationToken = inviteMatch?.[1];
+  const invitationEditToken = inviteMatch?.[2] ? (new URLSearchParams(inviteMatch[2]).get("edit") || undefined) : undefined;
+  if (window.location.hash.startsWith("#/invite/")) return <EventInvitationPage token={invitationToken || ""} editToken={invitationEditToken} />;
   return <>
     <GlobalOperationIndicator />
     {guideSandbox ? <ToastProvider><AuthProvider><GuideSandboxWorkspace /><ToastContainer /></AuthProvider></ToastProvider> : <LiveApp />}

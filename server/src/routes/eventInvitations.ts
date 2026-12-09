@@ -5,6 +5,92 @@ import { db } from "../db/schema";
 import { authMiddleware, AuthRequest, requireRoles, logAuditAction } from "../middleware/auth";
 import { emitRealtimeEvent } from "../socket";
 import { eventMinistryIdsSql, memberFitsEvent } from '../utils/eventMinistries';
+import { processEmailOutbox } from "../services/emailOutboxWorker";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function escapeHtml(value: string): string {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function answerDisplayLabel(answer: string): string {
+  if (answer === "yes") return "Oo, dadalo ako (I will attend)";
+  if (answer === "no") return "Hindi ako makakadalo (I cannot attend)";
+  return "Hindi pa sigurado (Not yet sure)";
+}
+
+async function queueInvitationConfirmationEmail(params: {
+  toEmail: string;
+  name: string;
+  eventTitle: string;
+  startTime: string;
+  location: string | null;
+  answer: string;
+  reason: string;
+  editUrl: string;
+  isUpdate: boolean;
+}): Promise<boolean> {
+  try {
+    const formattedDate = new Date(params.startTime).toLocaleString("en-PH", {
+      timeZone: "Asia/Manila",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+    const subject = params.isUpdate
+      ? `Updated RSVP: ${params.eventTitle} — Daet Presbyterian Church`
+      : `RSVP Confirmation: ${params.eventTitle} — Daet Presbyterian Church`;
+    const reasonBlock = params.reason
+      ? `<p style="margin:8px 0 0;color:#475569;font-size:13px;"><strong>Reason / Dahilan:</strong> ${escapeHtml(params.reason)}</p>`
+      : "";
+    const html = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f8fafc;color:#1e293b;">
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:24px;">
+          <p style="margin:0;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#64748b;font-weight:700;">Daet Presbyterian Church</p>
+          <h2 style="margin:8px 0 12px;color:#1e1b4b;font-size:20px;">${escapeHtml(params.eventTitle)}</h2>
+          <p style="margin:0 0 12px;font-size:14px;">Hi <strong>${escapeHtml(params.name)}</strong>,</p>
+          <p style="margin:0 0 14px;font-size:14px;">${params.isUpdate ? "Your updated RSVP has been saved." : "Thank you for responding to our event invitation."}</p>
+          <div style="background:#f1f5f9;border-radius:12px;padding:14px 16px;margin-bottom:16px;font-size:13px;">
+            <p style="margin:0 0 6px;"><strong>Date &amp; Time:</strong> ${escapeHtml(formattedDate)} (Philippine time)</p>
+            ${params.location ? `<p style="margin:0 0 6px;"><strong>Location:</strong> ${escapeHtml(params.location)}</p>` : ""}
+            <p style="margin:0;"><strong>Your Answer:</strong> ${escapeHtml(answerDisplayLabel(params.answer))}</p>
+            ${reasonBlock}
+          </div>
+          <p style="margin:0 0 14px;font-size:13px;color:#475569;">
+            Kung gusto mong baguhin ang iyong sagot bago magsimula ang event, pindutin lang ang button sa ibaba:
+          </p>
+          <p style="margin:0 0 18px;">
+            <a href="${escapeHtml(params.editUrl)}" style="display:inline-block;background:#d97706;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:10px;">
+              Change My Answer / Baguhin ang Sagot
+            </a>
+          </p>
+          <p style="margin:0;font-size:12px;color:#94a3b8;word-break:break-all;">
+            Or copy this link: ${escapeHtml(params.editUrl)}
+          </p>
+        </div>
+      </div>
+    `;
+    const log = await db.get<{ id: number }>(
+      `INSERT INTO notification_log (event_type, event_key, channel, recipient, status)
+       VALUES ('event_invitation_rsvp', $1, 'email', $2, 'queued')
+       RETURNING id`,
+      [randomUUID(), params.toEmail]
+    );
+    await db.run(
+      `INSERT INTO email_outbox (notification_log_id, to_email, subject, body_html)
+       VALUES ($1, $2, $3, $4)`,
+      [log?.id || null, params.toEmail, subject, html]
+    );
+    void processEmailOutbox().catch(() => {});
+    return true;
+  } catch (err: any) {
+    console.warn("[event-invitations] Confirmation email skipped:", err?.message || err);
+    return false;
+  }
+}
 
 const router = Router();
 const organizer = [authMiddleware, requireRoles("Admin", "Pastor", "Coordinator")];
@@ -121,22 +207,52 @@ router.use("/public", publicLimiter, (_req, res, next) => { res.set("Cache-Contr
 router.get("/public/:token", async (req, res) => {
   try {
     if (!tokenPattern.test(req.params.token)) return res.status(404).json({ error: "Invitation not found." });
-    const invitation = await db.get(`SELECT e.title, e.description, e.start_time, e.end_time, e.location,
+    const invitation = await db.get(`SELECT i.id AS invitation_id, i.event_id, e.title, e.description, e.start_time, e.end_time, e.location,
       COALESCE((SELECT string_agg(mn.name, ' + ' ORDER BY mn.id) FROM event_ministries em JOIN ministries mn ON mn.id=em.ministry_id WHERE em.event_id=e.id AND em.enabled), min.name, 'All-Church') AS ministry_name,
       i.deadline, i.member_id IS NOT NULL AS personal, concat_ws(' ', m.first_name, m.last_name) AS member_name,
       (i.enabled AND NOT i.archived AND i.deadline > CURRENT_TIMESTAMP AND e.start_time > CURRENT_TIMESTAMP) AS accepting
       FROM event_invitation_links i JOIN events e ON e.id = i.event_id LEFT JOIN members m ON m.id = i.member_id
       LEFT JOIN ministries min ON min.id = e.ministry_id WHERE i.token = $1`, [req.params.token]);
     if (!invitation) return res.status(404).json({ error: "Invitation not found." });
-    res.json(invitation);
+
+    let existingResponse: any = null;
+    let invalidEditToken = false;
+    const editToken = typeof req.query.edit === "string" ? req.query.edit.trim() : "";
+    if (editToken) {
+      if (tokenPattern.test(editToken)) {
+        const row = await db.get(
+          `SELECT name, contact, answer, reason, member_id
+           FROM event_invitation_responses
+           WHERE event_id = $1 AND edit_token = $2`,
+          [invitation.event_id, editToken]
+        );
+        if (row) {
+          existingResponse = {
+            name: row.name,
+            contact: row.contact,
+            answer: row.answer,
+            reason: row.reason || "",
+            member_id: row.member_id,
+            attendeeType: row.member_id ? "member" : "guest",
+          };
+        } else {
+          invalidEditToken = true;
+        }
+      } else {
+        invalidEditToken = true;
+      }
+    }
+
+    const { invitation_id: _invId, event_id: _evId, ...publicData } = invitation;
+    res.json({ ...publicData, existingResponse, invalidEditToken });
   } catch { res.status(500).json({ error: "Unable to open this invitation. Please try again." }); }
 });
 
-// A valid open invitation exposes only matching names, never the full directory or contact details.
+// A valid open invitation exposes only matching names of members who haven't responded yet.
 router.get("/public/:token/members", async (req, res) => {
   try {
     if (!tokenPattern.test(req.params.token)) return res.status(404).json({ error: "Invitation not found." });
-    const invitation = await db.get(`SELECT i.member_id, e.ministry_id, ${eventMinistryIdsSql()} AS ministry_ids,
+    const invitation = await db.get(`SELECT i.event_id, i.member_id, e.ministry_id, ${eventMinistryIdsSql()} AS ministry_ids,
       (i.enabled AND NOT i.archived AND i.deadline > CURRENT_TIMESTAMP AND e.start_time > CURRENT_TIMESTAMP) AS accepting
       FROM event_invitation_links i JOIN events e ON e.id = i.event_id WHERE i.token = $1`, [req.params.token]);
     if (!invitation) return res.status(404).json({ error: "Invitation not found." });
@@ -147,16 +263,28 @@ router.get("/public/:token/members", async (req, res) => {
     const members = await db.all(`SELECT id, concat_ws(' ', first_name, last_name) AS name FROM members
       WHERE status = 'active' AND (cardinality($1::integer[])=0 OR ministry_id = ANY($1))
       AND strpos(lower(concat_ws(' ', first_name, last_name)), lower($2)) > 0
-      ORDER BY lower(last_name), lower(first_name), id LIMIT 10`, [invitation.ministry_ids?.length ? invitation.ministry_ids : invitation.ministry_id ? [invitation.ministry_id] : [], search]);
+      AND NOT EXISTS (
+        SELECT 1 FROM event_invitation_responses r
+        WHERE r.event_id = $3 AND r.member_id = members.id
+      )
+      ORDER BY lower(last_name), lower(first_name), id LIMIT 10`, [invitation.ministry_ids?.length ? invitation.ministry_ids : invitation.ministry_id ? [invitation.ministry_id] : [], search, invitation.event_id]);
     res.json({ members });
   } catch { res.status(500).json({ error: "Unable to search members. Please try again." }); }
 });
 
 export function validateInvitationResponse(body: any): string | null {
   if (!body || !['yes', 'no', 'maybe'].includes(body.answer)) return "Choose whether you can attend.";
-  if ((body.reason != null && (typeof body.reason !== 'string' || body.reason.length > 1000)) ||
-    (body.answer === 'no' && (typeof body.reason !== 'string' || !body.reason.trim()))) return "Please provide a reason if you cannot attend (up to 1,000 characters).";
+  if (body.reason != null && (typeof body.reason !== 'string' || body.reason.length > 1000)) {
+    return "Reason must be up to 1,000 characters.";
+  }
+  if (body.answer === 'no' && (typeof body.reason !== 'string' || !body.reason.trim())) {
+    return "Please provide a reason if you cannot attend (up to 1,000 characters).";
+  }
+  if (body.answer === 'maybe' && (typeof body.reason !== 'string' || !body.reason.trim())) {
+    return "Please provide a reason if you are not yet sure (up to 1,000 characters).";
+  }
   if (body.responseKey != null && (typeof body.responseKey !== 'string' || !receiptPattern.test(body.responseKey))) return "Your response reference is invalid. Reopen the invitation.";
+  if (body.editToken != null && body.editToken !== '' && (typeof body.editToken !== 'string' || !tokenPattern.test(body.editToken))) return "Invalid edit link. Please reopen the link from your email.";
   if (body.attendeeType != null && !['member', 'guest'].includes(body.attendeeType)) return "Choose Regular Member or Guest.";
   if (body.attendeeType === 'member' && (!Number.isSafeInteger(body.member_id) || body.member_id < 1)) return "Select your member name.";
   return null;
@@ -166,39 +294,128 @@ router.post("/public/:token", async (req, res) => {
   try {
     if (!tokenPattern.test(req.params.token)) return res.status(404).json({ error: "Invitation not found." });
     const error = validateInvitationResponse(req.body); if (error) return res.status(400).json({ error });
+    const providedEditToken = typeof req.body.editToken === 'string' && tokenPattern.test(req.body.editToken) ? req.body.editToken : null;
     const result = await db.transaction(async client => {
       // Lock the link so deactivation and submissions cannot race.
-      const { rows } = await client.query(`SELECT i.*, e.start_time, e.ministry_id, ${eventMinistryIdsSql()} AS ministry_ids, concat_ws(' ', m.first_name, m.last_name) AS member_name
+      const { rows } = await client.query(`SELECT i.*, e.title AS event_title, e.start_time, e.location AS event_location, e.ministry_id, ${eventMinistryIdsSql()} AS ministry_ids, concat_ws(' ', m.first_name, m.last_name) AS member_name
         FROM event_invitation_links i JOIN events e ON e.id = i.event_id LEFT JOIN members m ON m.id = i.member_id
         WHERE i.token = $1 FOR UPDATE OF i`, [req.params.token]);
       const invitation = rows[0];
       if (!invitation) return { status: 404, error: "Invitation not found." };
       if (invitation.archived || !invitation.enabled || new Date(invitation.deadline).getTime() <= Date.now() || new Date(invitation.start_time).getTime() <= Date.now()) return { status: 410, error: "Responses are closed for this invitation." };
-      const memberId = invitation.member_id || (req.body.attendeeType === 'member' ? req.body.member_id : null);
-      let name = invitation.member_id ? invitation.member_name : req.body.name;
-      if (memberId && !invitation.member_id) {
+
+      // Check if updating an existing response via emailed editToken
+      let existingByEdit: any = null;
+      if (providedEditToken) {
+        const found = await client.query(
+          `SELECT * FROM event_invitation_responses WHERE event_id = $1 AND edit_token = $2 FOR UPDATE`,
+          [invitation.event_id, providedEditToken]
+        );
+        if (!found.rows[0]) {
+          return { status: 404, error: "This edit link is no longer valid. Please contact the event organizer." };
+        }
+        existingByEdit = found.rows[0];
+      }
+
+      const memberId = existingByEdit ? existingByEdit.member_id : (invitation.member_id || (req.body.attendeeType === 'member' ? req.body.member_id : null));
+      let name = existingByEdit ? existingByEdit.name : (invitation.member_id ? invitation.member_name : req.body.name);
+      if (memberId && !invitation.member_id && !existingByEdit) {
         const member = await client.query(`SELECT concat_ws(' ', first_name, last_name) AS name FROM members
           WHERE id = $1 AND status = 'active' AND (cardinality($2::integer[])=0 OR ministry_id = ANY($2)) FOR SHARE`, [memberId, invitation.ministry_ids?.length ? invitation.ministry_ids : invitation.ministry_id ? [invitation.ministry_id] : []]);
         if (!member.rows[0]) return { status: 400, error: "Choose an active member from the event's ministry." };
         name = member.rows[0].name;
+
+        // Block duplicate submissions for a member who already decided (must use emailed edit link)
+        const alreadyResponded = await client.query(
+          `SELECT id FROM event_invitation_responses WHERE event_id = $1 AND member_id = $2`,
+          [invitation.event_id, memberId]
+        );
+        if (alreadyResponded.rows.length > 0) {
+          return { status: 409, error: "You have already submitted a response for this event. Please use the link sent to your email if you want to change your answer." };
+        }
       }
-      const contact = memberId ? '' : req.body.contact;
-      if (typeof name !== 'string' || !name.trim() || name.trim().length > 120 || typeof contact !== 'string' || contact.length > 160 || (!memberId && !contact.trim())) return { status: 400, error: "Enter your name and email or mobile number." };
-      const key = memberId ? (invitation.member_id ? 'member' : `member:${memberId}`) : req.body.responseKey || randomUUID();
-      const conflict = memberId ? '(event_id, member_id) WHERE member_id IS NOT NULL' : '(invitation_id, response_key)';
-      await client.query(`INSERT INTO event_invitation_responses (invitation_id, response_key, name, contact, answer, reason, event_id, member_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT ${conflict}
-        DO UPDATE SET name = EXCLUDED.name, contact = EXCLUDED.contact, answer = EXCLUDED.answer, reason = EXCLUDED.reason, updated_at = CURRENT_TIMESTAMP`,
-        [invitation.id, key, name.trim(), contact.trim(), req.body.answer, req.body.answer === 'no' ? req.body.reason.trim() : '', invitation.event_id, memberId]);
+
+      const rawContact = typeof req.body.contact === 'string' ? req.body.contact.trim() : '';
+      const contact = existingByEdit ? (rawContact || existingByEdit.contact || '') : rawContact;
+      if (typeof name !== 'string' || !name.trim() || name.trim().length > 120 || contact.length > 160) {
+        return { status: 400, error: "Enter a valid name and email address." };
+      }
+      if (!memberId && !contact) {
+        return { status: 400, error: "Enter your name and email or mobile number." };
+      }
+      if (memberId && !invitation.member_id && !existingByEdit && !emailPattern.test(contact)) {
+        return { status: 400, error: "Enter a valid email address so we can send you a link to change your answer if needed." };
+      }
+
+      const reasonToSave = (req.body.answer === 'no' || req.body.answer === 'maybe') ? req.body.reason.trim() : '';
+      let savedEditToken: string;
+
+      if (existingByEdit) {
+        savedEditToken = existingByEdit.edit_token;
+        await client.query(
+          `UPDATE event_invitation_responses
+           SET answer = $1, reason = $2, contact = $3, updated_at = CURRENT_TIMESTAMP
+           WHERE id = $4`,
+          [req.body.answer, reasonToSave, contact, existingByEdit.id]
+        );
+      } else {
+        savedEditToken = randomBytes(32).toString("hex");
+        const key = memberId ? (invitation.member_id ? 'member' : `member:${memberId}`) : req.body.responseKey || randomUUID();
+        const conflict = memberId ? '(event_id, member_id) WHERE member_id IS NOT NULL' : '(invitation_id, response_key)';
+        await client.query(`INSERT INTO event_invitation_responses (invitation_id, response_key, name, contact, answer, reason, event_id, member_id, edit_token)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT ${conflict}
+          DO UPDATE SET name = EXCLUDED.name, contact = EXCLUDED.contact, answer = EXCLUDED.answer, reason = EXCLUDED.reason,
+            edit_token = COALESCE(event_invitation_responses.edit_token, EXCLUDED.edit_token), updated_at = CURRENT_TIMESTAMP`,
+          [invitation.id, key, name.trim(), contact, req.body.answer, reasonToSave, invitation.event_id, memberId, savedEditToken]);
+      }
+
       if (memberId) await client.query(`INSERT INTO event_registrations (event_id, member_id, status)
         VALUES ($1, $2, $3) ON CONFLICT (event_id, member_id) DO UPDATE SET status = EXCLUDED.status
         WHERE event_registrations.status NOT IN ('attended', 'checked_in', 'absent', 'excused')`,
         [invitation.event_id, memberId, req.body.answer === 'yes' ? 'registered' : req.body.answer === 'no' ? 'cancelled' : 'pending']);
-      return { status: 200, eventId: invitation.event_id, responseKey: memberId ? undefined : key };
+
+      return {
+        status: 200,
+        eventId: invitation.event_id,
+        eventTitle: invitation.event_title,
+        startTime: invitation.start_time,
+        eventLocation: invitation.event_location,
+        name: name.trim(),
+        contact,
+        reason: reasonToSave,
+        editToken: savedEditToken,
+        isUpdate: Boolean(existingByEdit),
+        responseKey: memberId ? undefined : (req.body.responseKey || undefined),
+      };
     });
     if (result.error) return res.status(result.status).json({ error: result.error });
     emitRealtimeEvent("events:changed", { action: "invitation_response", id: result.eventId });
-    res.json({ message: "Your response has been saved.", responseKey: result.responseKey });
+
+    // Queue confirmation email with the unique Change Answer link when a valid email is provided
+    let emailQueued = false;
+    if (result.contact && emailPattern.test(result.contact) && result.editToken) {
+      const rawOrigin = typeof req.body.originUrl === 'string' && /^https?:\/\/[^/\s]+/i.test(req.body.originUrl.trim())
+        ? req.body.originUrl.trim().replace(/\/?$/, '/')
+        : (process.env.INVITATION_WEB_URL || 'https://dpc-management-system-phi.vercel.app/').replace(/\/?$/, '/');
+      const editUrl = `${rawOrigin}#/invite/${req.params.token}?edit=${result.editToken}`;
+      emailQueued = await queueInvitationConfirmationEmail({
+        toEmail: result.contact,
+        name: result.name,
+        eventTitle: result.eventTitle,
+        startTime: result.startTime,
+        location: result.eventLocation,
+        answer: req.body.answer,
+        reason: result.reason,
+        editUrl,
+        isUpdate: result.isUpdate,
+      });
+    }
+
+    res.json({
+      message: result.isUpdate ? "Your response has been updated." : "Your response has been saved.",
+      responseKey: result.responseKey,
+      emailQueued,
+    });
   } catch { res.status(500).json({ error: "Unable to save your response. Please try again." }); }
 });
 

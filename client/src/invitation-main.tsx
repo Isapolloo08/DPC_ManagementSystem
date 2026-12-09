@@ -11,7 +11,13 @@ function InvitationWebsite() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
-  if (hash.startsWith('#/invite/')) return <EventInvitationPage key={hash} token={hash.match(/^#\/invite\/([a-f0-9]{64})$/)?.[1] || ''} />;
+  if (hash.startsWith('#/invite/')) {
+    const match = hash.match(/^#\/invite\/([a-f0-9]{64})(?:\?(.*))?$/);
+    const token = match?.[1] || '';
+    const params = new URLSearchParams(match?.[2] || '');
+    const editToken = params.get('edit') || undefined;
+    return <EventInvitationPage key={hash} token={token} editToken={editToken} />;
+  }
   return <main className="event-invitation-page"><article className="event-invitation-card">
     <header><p>DAET PRESBYTERIAN CHURCH</p><h1>Event invitations</h1><p>Open the invitation link sent by your event organizer to view the event and respond.</p></header>
   </article></main>;

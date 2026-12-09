@@ -365,6 +365,14 @@ async function synchronize(
           if (!migration) throw new Error("Missing church milestones migration 031");
           await tx.unsafe(fs.readFileSync(migration, "utf8"));
         }
+        const hasChildrenCol = await tx.unsafe("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'members' AND column_name = 'has_children'");
+        if (!hasChildrenCol.length) {
+          await tx.unsafe("ALTER TABLE members ADD COLUMN IF NOT EXISTS has_children BOOLEAN DEFAULT FALSE");
+        }
+        const editTokenCol = await tx.unsafe("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'event_invitation_responses' AND column_name = 'edit_token'");
+        if (!editTokenCol.length) {
+          await tx.unsafe("ALTER TABLE event_invitation_responses ADD COLUMN IF NOT EXISTS edit_token VARCHAR(64)");
+        }
       }
       const counts = await source.begin(async (readTx: any) => {
         await readTx.unsafe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");

@@ -8,6 +8,7 @@ import { authMiddleware, AuthRequest, requireRoles, logAuditAction } from "../mi
 import { calculateAge } from "./ministries";
 import { emitRealtimeEvent } from "../socket";
 import { computeMemberAttendanceSummary } from "../utils/attendanceRules";
+import { resolveSuggestedMinistry, evaluateMinistryTransition } from "../utils/ministryPlacement";
 
 const router = Router();
 
@@ -310,12 +311,19 @@ router.get("/", validatePagination, requireRoles("Admin", "Pastor", "Coordinator
     }
 
     await reflectHouseholdFamily(members);
+    const allMinistries = await db.all("SELECT id, name, min_age, max_age FROM ministries ORDER BY min_age ASC");
 
     // Attach calculated age, aging-out flag, birthday calculation, and attendance health indicators
     let enriched = members.map(m => {
       const birthdateStr = m.birthdate ? (typeof m.birthdate === "string" ? m.birthdate : new Date(m.birthdate).toISOString().split("T")[0]) : "";
       const age = calculateAge(birthdateStr);
-      const isAgingOut = m.max_age !== null && age > m.max_age;
+      const { isAgingOut } = evaluateMinistryTransition({
+        age,
+        civilStatus: m.civil_status,
+        hasChildren: Boolean(m.has_children),
+        currentMinistryId: m.ministry_id,
+        ministries: allMinistries,
+      });
       const bday = calculateBirthdayDetails(birthdateStr);
       const healthInfo = computeAttendanceHealthAndStatus(m, attendanceMap.get(m.id) || [], bsMap.get(m.id));
 
@@ -501,7 +509,7 @@ router.post("/:id/birthday-greeting", authMiddleware, async (req: AuthRequest, r
   }
 });
 
-// Get members aging out of their current ministry
+// Get members aging out / ready to transition based on DPC age + civil status + children rules
 router.get("/aging-out", async (req: Request, res: Response) => {
   try {
     const members = await db.all(`
@@ -511,7 +519,7 @@ router.get("/aging-out", async (req: Request, res: Response) => {
       FROM members m
       JOIN ministries min ON m.ministry_id = min.id
       LEFT JOIN households h ON m.household_id = h.id
-      WHERE m.status = 'active' AND min.max_age IS NOT NULL
+      WHERE m.status = 'active'
     `);
 
     const ministries = await db.all("SELECT * FROM ministries ORDER BY min_age ASC");
@@ -520,17 +528,19 @@ router.get("/aging-out", async (req: Request, res: Response) => {
       .map(m => {
         const birthdateStr = m.birthdate ? (typeof m.birthdate === "string" ? m.birthdate : new Date(m.birthdate).toISOString().split("T")[0]) : "";
         const age = calculateAge(birthdateStr);
-        if (age > m.current_max_age) {
-          const nextMinistry = ministries.find(nextMin => {
-            const min = nextMin.min_age ?? 0;
-            const max = nextMin.max_age ?? 999;
-            return age >= min && age <= max;
-          });
+        const { isAgingOut, suggestedMinistry } = evaluateMinistryTransition({
+          age,
+          civilStatus: m.civil_status,
+          hasChildren: Boolean(m.has_children),
+          currentMinistryId: m.ministry_id,
+          ministries,
+        });
+        if (isAgingOut && suggestedMinistry) {
           return {
             ...m,
             birthdate: birthdateStr,
             current_age: age,
-            suggested_next_ministry: nextMinistry || null
+            suggested_next_ministry: suggestedMinistry
           };
         }
         return null;
@@ -543,14 +553,14 @@ router.get("/aging-out", async (req: Request, res: Response) => {
   }
 });
 
-// Auto-transition all aging out members to their respective age-bracket ministry
+// Auto-transition all aging out members to their respective ministry under DPC rules
 router.post("/auto-transition", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"), async (req: AuthRequest, res: Response) => {
   try {
     const members = await db.all(`
-      SELECT m.id, m.first_name, m.last_name, m.birthdate, m.ministry_id, min.name as current_min_name, min.max_age
+      SELECT m.id, m.first_name, m.last_name, m.birthdate, m.ministry_id, m.civil_status, m.has_children, min.name as current_min_name, min.max_age
       FROM members m
       JOIN ministries min ON m.ministry_id = min.id
-      WHERE m.status = 'active' AND min.max_age IS NOT NULL
+      WHERE m.status = 'active'
     `);
 
     const ministries = await db.all("SELECT * FROM ministries ORDER BY min_age ASC");
@@ -559,18 +569,17 @@ router.post("/auto-transition", authMiddleware, requireRoles("Admin", "Pastor", 
     for (const m of members) {
       const birthdateStr = m.birthdate ? (typeof m.birthdate === "string" ? m.birthdate : new Date(m.birthdate).toISOString().split("T")[0]) : "";
       const age = calculateAge(birthdateStr);
+      const { isAgingOut, suggestedMinistry } = evaluateMinistryTransition({
+        age,
+        civilStatus: m.civil_status,
+        hasChildren: Boolean(m.has_children),
+        currentMinistryId: m.ministry_id,
+        ministries,
+      });
 
-      if (age > m.max_age) {
-        const nextMinistry = ministries.find(nextMin => {
-          const min = nextMin.min_age ?? 0;
-          const max = nextMin.max_age ?? 999;
-          return age >= min && age <= max && nextMin.id !== m.ministry_id;
-        });
-
-        if (nextMinistry) {
-          await db.run("UPDATE members SET ministry_id = $1 WHERE id = $2", [nextMinistry.id, m.id]);
-          transitionedCount++;
-        }
+      if (isAgingOut && suggestedMinistry && suggestedMinistry.id !== m.ministry_id) {
+        await db.run("UPDATE members SET ministry_id = $1 WHERE id = $2", [suggestedMinistry.id, m.id]);
+        transitionedCount++;
       }
     }
 
@@ -1107,6 +1116,7 @@ router.post("/", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"),
       family_details,
       application_date,
       civil_status = "Single",
+      has_children = false,
       spouse_name,
       spouse_id,
       partner_record,
@@ -1159,18 +1169,14 @@ router.post("/", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"),
     let targetMinistryId = ministry_id;
     if (!targetMinistryId) {
       const ministries = await db.all("SELECT * FROM ministries ORDER BY min_age ASC");
-      if (civil_status === "Married") {
-        const jaMin = ministries.find(m => m.name.toLowerCase().includes("junior") || m.name.toLowerCase().includes("adult"));
-        targetMinistryId = jaMin ? jaMin.id : (ministries[ministries.length - 1]?.id || null);
-      } else {
-        const age = calculateAge(birthdate);
-        const match = ministries.find(m => {
-          const min = m.min_age ?? 0;
-          const max = m.max_age ?? 999;
-          return age >= min && age <= max;
-        });
-        targetMinistryId = match ? match.id : (ministries[ministries.length - 1]?.id || null);
-      }
+      const age = calculateAge(birthdate);
+      const match = resolveSuggestedMinistry({
+        age,
+        civilStatus: civil_status || "Single",
+        hasChildren: Boolean(has_children),
+        ministries,
+      });
+      targetMinistryId = match ? match.id : (ministries[ministries.length - 1]?.id || null);
     }
 
     const { result, resolvedSpouseId, savedHouseholdId } = await db.transaction(async client => {
@@ -1241,15 +1247,15 @@ router.post("/", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"),
           household_id, ministry_id, status, medical_notes, grade_level,
           address, guardian_names, guardian_phone, invited_by, school_name,
           program_major, class_schedule, occupation, hobbies, previous_church,
-          facebook_account, family_details, application_date, civil_status, spouse_name, spouse_id,
+          facebook_account, family_details, application_date, civil_status, has_children, spouse_name, spouse_id,
           is_baptized, baptism_status, baptism_date, baptism_notes
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10, $11,
           $12, $13, $14, $15, $16,
           $17, $18, $19, $20, $21,
-          $22, $23, $24, $25, $26, $27,
-          $28, $29, $30, $31
+          $22, $23, $24, $25, $26, $27, $28,
+          $29, $30, $31, $32
         )
         RETURNING id
       `, [
@@ -1278,6 +1284,7 @@ router.post("/", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"),
         family_details?.trim() || null,
         application_date || null,
         civil_status || "Single",
+        Boolean(has_children),
         resolvedSpouseName || null,
         resolvedSpouseId || null,
         resolvedIsBaptized,
@@ -1371,6 +1378,7 @@ router.put("/:id", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"
       family_details,
       application_date,
       civil_status,
+      has_children,
       spouse_name,
       spouse_id,
       is_baptized,
@@ -1525,13 +1533,14 @@ router.put("/:id", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"
             family_details = $23,
             application_date = $24,
             civil_status = $25,
-            spouse_name = $26,
-            spouse_id = $27,
-            is_baptized = $28,
-            baptism_status = $29,
-            baptism_date = $30,
-            baptism_notes = $31
-        WHERE id = $32
+            has_children = $26,
+            spouse_name = $27,
+            spouse_id = $28,
+            is_baptized = $29,
+            baptism_status = $30,
+            baptism_date = $31,
+            baptism_notes = $32
+        WHERE id = $33
       `, [
         effectiveFirstName,
         effectiveLastName,
@@ -1558,6 +1567,7 @@ router.put("/:id", authMiddleware, requireRoles("Admin", "Pastor", "Coordinator"
         valOrCurrent(family_details, currentMember.family_details),
         valOrCurrent(application_date, currentMember.application_date, false),
         valOrCurrent(civil_status, currentMember.civil_status) || "Single",
+        has_children !== undefined ? Boolean(has_children) : Boolean(currentMember.has_children),
         resolvedSpouseName,
         resolvedSpouseId,
         resolvedIsBaptized,

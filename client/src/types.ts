@@ -155,6 +155,7 @@ export interface Member {
   household_family_details?: string | null;
   application_date?: string | null;
   civil_status?: "Single" | "Married" | "Widowed" | "Separated" | string | null;
+  has_children?: boolean | null;
   spouse_name?: string | null;
   spouse_id?: number | null;
   linked_spouse_first_name?: string | null;

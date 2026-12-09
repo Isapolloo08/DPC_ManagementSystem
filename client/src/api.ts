@@ -396,7 +396,12 @@ export const api = {
     return data;
   },
   getMinistry: (id: number) => request<Ministry & { members: Member[] }>(`/ministries/${id}`),
-  suggestMinistry: (birthdate: string) => request<{ calculated_age: number; suggested_ministry: Ministry }>(`/ministries/suggest?birthdate=${birthdate}`),
+  suggestMinistry: (birthdate: string, civilStatus?: string, hasChildren?: boolean) => {
+    const params = new URLSearchParams({ birthdate });
+    if (civilStatus) params.set("civil_status", civilStatus);
+    if (hasChildren !== undefined) params.set("has_children", String(Boolean(hasChildren)));
+    return request<{ calculated_age: number; suggested_ministry: Ministry }>(`/ministries/suggest?${params.toString()}`);
+  },
   createMinistry: async (data: Partial<Ministry>) => {
     const res = await request<{ id: number; message: string }>("/ministries", {
       method: "POST",

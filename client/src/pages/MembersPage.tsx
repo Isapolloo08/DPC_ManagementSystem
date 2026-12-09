@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { api } from "../api";
+import { resolveSuggestedMinistry, formatMinistryBracketLabel } from "../utils/ministryPlacement";
 import type { FamilyLinksInput } from '../types';
 import { ParentsHouseholdFields } from '../features/members/components/ParentsHouseholdFields';
 import { FamilyTreeModal } from '../features/members/components/FamilyTreeModal';
@@ -119,6 +120,27 @@ export const MembersPage: React.FC = () => {
   const [filterBirthMonth, setFilterBirthMonth] = useState<string>("");
   const [membershipFilter, setMembershipFilter] = useState<string>("all");
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  useEffect(() => {
+    let pendingIdRaw: string | null = null;
+    try {
+      pendingIdRaw = sessionStorage.getItem("dpc_open_member_details_id");
+    } catch {}
+    const pendingId = pendingIdRaw ? Number(pendingIdRaw) : NaN;
+    if (!Number.isInteger(pendingId) || pendingId <= 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.getMembers({ ids: [pendingId] });
+        const list = Array.isArray(res) ? res : (res?.data || res?.items || []);
+        const found = list.find((m: Member) => m.id === pendingId) || (await api.getMember(pendingId));
+        if (!cancelled && found) {
+          try { sessionStorage.removeItem("dpc_open_member_details_id"); } catch {}
+          setSelectedMember(found);
+        }
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [relativeChoice, setRelativeChoice] = useState<RelativeRegistrationContext | null>(null);
@@ -173,6 +195,7 @@ export const MembersPage: React.FC = () => {
     birthdate: "",
     gender: "Male",
     civil_status: "Single",
+    has_children: false,
     spouse_name: "",
     spouse_id: "",
     contact_email: "",
@@ -566,15 +589,14 @@ export const MembersPage: React.FC = () => {
     return Math.max(0, age);
   };
 
-  const getSuggestedMinistryForAge = (age: number) => {
+  const getSuggestedMinistryForAge = (age: number, civilStatus?: string, hasChildren?: boolean) => {
     if (!effectiveMinistries || effectiveMinistries.length === 0) return null;
-    const sorted = [...effectiveMinistries].sort((a, b) => (a.min_age ?? 0) - (b.min_age ?? 0));
-    let matched = sorted.find(m => {
-      const min = m.min_age ?? 0;
-      const max = m.max_age ?? 999;
-      return age >= min && age <= max;
+    return resolveSuggestedMinistry({
+      age,
+      civilStatus: civilStatus ?? formData.civil_status,
+      hasChildren: hasChildren ?? formData.has_children,
+      ministries: effectiveMinistries,
     });
-    return matched || sorted[sorted.length - 1] || null;
   };
 
   // Real-time age and ministry calculation when user enters birthdate in Add Member form
@@ -585,15 +607,10 @@ export const MembersPage: React.FC = () => {
       return;
     }
 
-    // Instant local calculation for zero-latency UI autofill
     const age = calculateClientAge(birthdateVal);
-    const localSuggested = getSuggestedMinistryForAge(age);
-    const jaMin = effectiveMinistries.find(m => m.name.toLowerCase().includes("junior"));
-    const isJAorOA = localSuggested && (
-      localSuggested.name.toLowerCase().includes("junior") ||
-      localSuggested.name.toLowerCase().includes("old") ||
-      localSuggested.name.toLowerCase().includes("senior")
-    );
+    const currentStatus = formData.civil_status || "Single";
+    const currentHasChildren = Boolean(formData.has_children);
+    const localSuggested = getSuggestedMinistryForAge(age, currentStatus, currentHasChildren);
 
     if (localSuggested) {
       setSuggestedMinistryInfo({ age, ministry: localSuggested });
@@ -601,14 +618,8 @@ export const MembersPage: React.FC = () => {
         setFormData(prev => ({
           ...prev,
           birthdate: birthdateVal,
-          civil_status: isJAorOA ? (prev.civil_status === "Widowed" ? "Widowed" : "Married") : "Single",
-          ministry_id: prev.civil_status === "Married" && jaMin && !isJAorOA
-            ? String(jaMin.id)
-            : (prev.ministry_id ? prev.ministry_id : String(localSuggested.id))
+          ministry_id: String(localSuggested.id),
         }));
-        if (isJAorOA) {
-          if (householdMode === "none") setHouseholdMode("create_new");
-        }
       } else {
         setFormData(prev => ({ ...prev, birthdate: birthdateVal }));
       }
@@ -616,21 +627,15 @@ export const MembersPage: React.FC = () => {
       setFormData(prev => ({ ...prev, birthdate: birthdateVal }));
     }
 
-    // Server-verified calculation
     try {
-      const res = await api.suggestMinistry(birthdateVal);
-      setSuggestedMinistryInfo({ age: res.calculated_age, ministry: res.suggested_ministry });
-      if (res.suggested_ministry?.id && !coordinatorMinistryId) {
-        const resIsJAorOA = res.suggested_ministry.name.toLowerCase().includes("junior") ||
-          res.suggested_ministry.name.toLowerCase().includes("old") ||
-          res.suggested_ministry.name.toLowerCase().includes("senior");
-        setFormData(prev => ({
-          ...prev,
-          civil_status: resIsJAorOA ? (prev.civil_status === "Widowed" ? "Widowed" : "Married") : "Single",
-          ministry_id: prev.ministry_id ? prev.ministry_id : String(res.suggested_ministry.id)
-        }));
-        if (resIsJAorOA) {
-          if (householdMode === "none") setHouseholdMode("create_new");
+      const res = await api.suggestMinistry(birthdateVal, currentStatus, currentHasChildren);
+      if (res.suggested_ministry) {
+        setSuggestedMinistryInfo({ age: res.calculated_age, ministry: res.suggested_ministry });
+        if (res.suggested_ministry.id && !coordinatorMinistryId) {
+          setFormData(prev => ({
+            ...prev,
+            ministry_id: String(res.suggested_ministry.id),
+          }));
         }
       }
     } catch (err) {
@@ -638,22 +643,37 @@ export const MembersPage: React.FC = () => {
     }
   };
 
-  const handleCivilStatusChange = (status: string) => {
+  const handleCivilStatusChange = (status: string, nextHasChildren?: boolean) => {
+    const resolvedHasChildren =
+      status === "Widowed" || status === "Separated"
+        ? (nextHasChildren !== undefined ? nextHasChildren : Boolean(formData.has_children))
+        : false;
+    const age = formData.birthdate ? calculateClientAge(formData.birthdate) : 22;
+    const suggested = getSuggestedMinistryForAge(age, status, resolvedHasChildren);
+
+    if (suggested && formData.birthdate) {
+      setSuggestedMinistryInfo({ age, ministry: suggested });
+    }
+
     if (status === "Married") {
       setFormData(prev => ({
         ...prev,
-        civil_status: "Married"
+        civil_status: "Married",
+        has_children: false,
+        ...(!coordinatorMinistryId && suggested ? { ministry_id: String(suggested.id) } : {}),
       }));
       setHouseholdMode(canCreateHousehold && !relativeRegistration ? "create_new" : "existing");
       if (!newHouseholdName) {
-        setNewHouseholdName(`${formData.last_name ? `${formData.last_name} Household` : "New Family Household"}`);
+        setNewHouseholdName(formData.last_name ? formData.last_name + " Household" : "New Family Household");
       }
     } else {
       setFormData(prev => ({
         ...prev,
-        civil_status: "Widowed",
+        civil_status: status,
+        has_children: resolvedHasChildren,
         spouse_id: "",
-        spouse_name: ""
+        spouse_name: "",
+        ...(!coordinatorMinistryId && suggested ? { ministry_id: String(suggested.id) } : {}),
       }));
       setSpouseSearchQuery("");
       setCreateNewSpouseRecord(false);
@@ -674,6 +694,7 @@ export const MembersPage: React.FC = () => {
       birthdate: "",
       gender: "Male",
       civil_status: "Single",
+      has_children: false,
       spouse_name: "",
       spouse_id: "",
       contact_email: "",
@@ -855,6 +876,7 @@ export const MembersPage: React.FC = () => {
       birthdate: formatDateStr(member.birthdate),
       gender: member.gender || "Male",
       civil_status: member.civil_status || "Single",
+      has_children: Boolean(member.has_children),
       spouse_name: member.spouse_name || "",
       spouse_id: member.spouse_id ? String(member.spouse_id) : "",
       contact_email: member.contact_email || "",
@@ -1172,12 +1194,12 @@ export const MembersPage: React.FC = () => {
         return;
       }
       setIsSavingMember(true);
-      const jaMin = effectiveMinistries.find(m => m.name.toLowerCase().includes("junior"));
+      const fallbackSuggested = formData.birthdate
+        ? getSuggestedMinistryForAge(calculateClientAge(formData.birthdate), formData.civil_status || "Single", Boolean(formData.has_children))
+        : null;
       const finalMinistryId = coordinatorMinistryId
         ? coordinatorMinistryId
-        : (formData.civil_status === "Married" && jaMin
-          ? jaMin.id
-          : (formData.ministry_id ? Number(formData.ministry_id) : null));
+        : (formData.ministry_id ? Number(formData.ministry_id) : (fallbackSuggested ? fallbackSuggested.id : null));
 
       let finalHouseholdId: number | null = null;
       if (householdMode === "create_new") {
@@ -1202,6 +1224,7 @@ export const MembersPage: React.FC = () => {
         first_name: effectiveFirstName,
         last_name: effectiveLastName,
         civil_status: formData.civil_status || "Single",
+        has_children: Boolean(formData.has_children),
         spouse_name: formData.spouse_name || null,
         spouse_id: formData.spouse_id ? Number(formData.spouse_id) : null,
         household_id: finalHouseholdId,
@@ -2341,9 +2364,16 @@ export const MembersPage: React.FC = () => {
                   At {selectedMember.age} years old, {selectedMember.first_name} has completed the {selectedMember.ministry_name} age bracket and is eligible for promotion.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 pt-1">
-                  {effectiveMinistries
-                    .filter(m => (m.min_age ?? 0) <= (selectedMember.age ?? 0) && (m.max_age ?? 999) >= (selectedMember.age ?? 0) && m.id !== selectedMember.ministry_id)
-                    .map(nextM => (
+                  {(() => {
+                    const memberAge = selectedMember.age ?? (selectedMember.birthdate ? calculateClientAge(selectedMember.birthdate) : 0);
+                    const suggested = resolveSuggestedMinistry({
+                      age: memberAge,
+                      civilStatus: selectedMember.civil_status,
+                      hasChildren: Boolean(selectedMember.has_children),
+                      ministries: effectiveMinistries,
+                    });
+                    const targets = suggested && suggested.id !== selectedMember.ministry_id ? [suggested] : [];
+                    return targets.map(nextM => (
                       <button
                         key={nextM.id}
                         onClick={() => handlePromoteMinistry(selectedMember, nextM.id)}
@@ -2352,7 +2382,8 @@ export const MembersPage: React.FC = () => {
                         <TrendingUp className="w-3.5 h-3.5 text-white" />
                         <span>Promote to {nextM.name} Ministry</span>
                       </button>
-                    ))}
+                    ));
+                  })()}
                 </div>
               </div>
             )}
@@ -3285,10 +3316,10 @@ export const MembersPage: React.FC = () => {
                         }}
                         className="w-full bg-white p-2.5 rounded-xl border border-indigo-200 focus:outline-none focus:border-indigo font-medium text-indigo-950 shadow-2xs cursor-pointer text-xs"
                       >
-                        <option value="">Auto-Detect by Birthday (Default & Recommended)</option>
+                        <option value="">Auto-Detect by Birthday & Civil Status (Recommended)</option>
                         {effectiveMinistries.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.name} Application Form ({m.min_age ? `${m.min_age}-${m.max_age || '+'} yrs` : 'All Ages'})
+                            {m.name} Application Form ({formatMinistryBracketLabel(m)})
                           </option>
                         ))}
                       </select>
@@ -3510,40 +3541,83 @@ export const MembersPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Civil Status / Marital Status Selector (Applicable ONLY for Junior Adult and Old Adult Ministries) */}
-                    {(isJuniorAdult || isOldAdult) && (
+                    {/* Civil Status / Marital Status Selector (Adults: Young Adult, Junior Adult, Old Adult, or age 18+) */}
+                    {(isYoungAdult || isJuniorAdult || isOldAdult || (formData.birthdate && calculateClientAge(formData.birthdate) >= 18)) && (
                       <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/90 shadow-2xs space-y-2.5 animate-in fade-in duration-150">
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <label className="font-medium text-indigo-950 text-xs flex items-center gap-1.5">
                             <Heart className="w-4 h-4 text-rose-500 fill-rose-100" />
                             <span>Civil Status / Marital Status:</span>
                           </label>
+                          <span className="text-[11px] text-amber-900/80">
+                            Single stays Young Adult; Married goes to Junior/Old Adult
+                          </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           {[
+                            { id: "Single", label: "Single", isSpecial: false },
                             { id: "Married", label: "Married", isSpecial: true },
-                            { id: "Widowed", label: "Widowed" }
-                          ].map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => handleCivilStatusChange(item.id)}
-                              className={`py-2 px-2.5 rounded-xl font-medium text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${(formData.civil_status === item.id || (item.id === "Married" && formData.civil_status !== "Widowed"))
-                                ? item.isSpecial
-                                  ? "bg-amber-500 text-white border-amber-600 shadow-xs scale-[1.02]"
-                                  : "bg-indigo-600 text-white border-indigo-700 shadow-xs"
-                                : "bg-white text-charcoal/80 border-gray-200 hover:bg-amber-50/40 hover:border-amber-300"
-                                }`}
-                            >
-                              {item.id === "Married" && <Heart aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />}
-                              <span>{item.label}</span>
-                            </button>
-                          ))}
+                            { id: "Widowed", label: "Widowed", isSpecial: false },
+                            { id: "Separated", label: "Separated", isSpecial: false },
+                          ].map((item) => {
+                            const active = (formData.civil_status || "Single") === item.id;
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => handleCivilStatusChange(item.id)}
+                                className={`py-2 px-2.5 rounded-xl font-medium text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${active
+                                  ? item.isSpecial
+                                    ? "bg-amber-500 text-white border-amber-600 shadow-xs scale-[1.02]"
+                                    : "bg-indigo-600 text-white border-indigo-700 shadow-xs"
+                                  : "bg-white text-charcoal/80 border-gray-200 hover:bg-amber-50/40 hover:border-amber-300"
+                                  }`}
+                              >
+                                {item.id === "Married" && <Heart aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />}
+                                <span>{item.label}</span>
+                              </button>
+                            );
+                          })}
                         </div>
+
+                        {(formData.civil_status === "Widowed" || formData.civil_status === "Separated") && (
+                          <div className="p-3 rounded-xl bg-white border border-amber-200 flex items-center justify-between gap-3 flex-wrap">
+                            <div>
+                              <span className="text-xs font-medium text-indigo-950 block">May anak ba? (Has children)</span>
+                              <span className="text-[11px] text-muted">
+                                {formData.has_children
+                                  ? "Assigned to Junior Adult (<56) or Old Adult (56+)."
+                                  : "No children — stays in Young Adult."}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleCivilStatusChange(formData.civil_status, false)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${!formData.has_children
+                                  ? "bg-indigo-600 text-white border-indigo-700"
+                                  : "bg-white text-charcoal/80 border-gray-200 hover:bg-gray-50"
+                                  }`}
+                              >
+                                No
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCivilStatusChange(formData.civil_status, true)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition-colors ${formData.has_children
+                                  ? "bg-amber-500 text-white border-amber-600"
+                                  : "bg-white text-charcoal/80 border-gray-200 hover:bg-amber-50"
+                                  }`}
+                              >
+                                Yes (Has children)
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {/* When Married is Active: Show Spouse Search & Sub-Form Card */}
-                        {(formData.civil_status === "Married" || formData.civil_status !== "Widowed") && (
+                        {formData.civil_status === "Married" && (
                           <div className="mt-3 p-3.5 rounded-2xl bg-white border border-amber-300/90 shadow-2xs space-y-3 animate-in fade-in duration-150">
                             <div className="flex items-center justify-between pb-2 border-b border-amber-100 flex-wrap gap-2">
                               <div className="flex items-center gap-1.5">
