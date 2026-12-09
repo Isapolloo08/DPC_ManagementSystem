@@ -978,7 +978,17 @@ export async function initSchema(options: { emptyInstallation?: boolean; strict?
       const churchMilestonesPath=getMigrationFilePath('031_church_milestones.sql');
       if(!churchMilestonesPath) throw new Error('Missing church milestones migration 031');
       await sql.unsafe(fs.readFileSync(churchMilestonesPath,'utf-8'));
-      await db.transaction(client => syncRecordedHouseholdChildren(client));
+      const familyBackfillFlag = await db.get<{ value: string }>(
+        "SELECT value FROM system_settings WHERE key = 'family_tree_backfill_v1'"
+      );
+      if (!familyBackfillFlag) {
+        await db.transaction(client => syncRecordedHouseholdChildren(client));
+        await db.run(
+          `INSERT INTO system_settings (key, value, category, updated_at)
+           VALUES ('family_tree_backfill_v1', 'done', 'system', CURRENT_TIMESTAMP)
+           ON CONFLICT (key) DO UPDATE SET value = 'done', updated_at = CURRENT_TIMESTAMP`
+        );
+      }
       if (!options.emptyInstallation) {
         const recovery = await recoverAdministrator(pool, process.env.DPC_RECOVERY_DIRECTORY || path.resolve(process.cwd(), '.recovery'));
         if (recovery) console.log(`Admin IT recovery account created. Local credentials: ${recovery.file}`);

@@ -1,9 +1,101 @@
 import { Router, Request, Response } from "express";
-import { db } from "../db/schema";
+import { db, cleanDbConnectionString } from "../db/schema";
+import { createCloudClient, getCloudDbUrl } from "../db/cloudSyncService";
 import { authMiddleware, AuthRequest, requireRoles, logAuditAction } from "../middleware/auth";
 import { emitRealtimeEvent } from "../socket";
 
 const router = Router();
+
+/**
+ * Best-effort real-time mirror of church_milestones to the configured Cloud DB
+ * (e.g. Neon / Render) when running on an Electron Local Master instance.
+ * Safe offline: never fails the local admin request if cloud is unreachable.
+ */
+async function mirrorMilestonesToCloud(): Promise<boolean> {
+  try {
+    const cloudUrl = await getCloudDbUrl();
+    if (!cloudUrl) return false;
+
+    const activeUrl = cleanDbConnectionString(process.env.DATABASE_URL || "");
+    if (activeUrl && activeUrl === cloudUrl) return true;
+
+    const localRows = await db.all<{
+      id: number;
+      year: number | null;
+      title: string;
+      description: string;
+      photo_url: string | null;
+      photo_alt: string | null;
+      photo_caption: string | null;
+      is_present: boolean;
+      is_published: boolean;
+      sort_order: number;
+      created_at: string;
+      updated_at: string;
+    }>(
+      `SELECT id, year, title, description, photo_url, photo_alt, photo_caption,
+              is_present, is_published, sort_order, created_at, updated_at
+       FROM church_milestones
+       ORDER BY id ASC`
+    );
+
+    const cloudSql = createCloudClient(cloudUrl);
+    try {
+      await cloudSql.begin(async (tx: any) => {
+        await tx.unsafe(`
+          CREATE TABLE IF NOT EXISTS church_milestones (
+            id SERIAL PRIMARY KEY,
+            year INTEGER,
+            title VARCHAR(200) NOT NULL,
+            description TEXT NOT NULL,
+            photo_url TEXT,
+            photo_alt VARCHAR(255),
+            photo_caption VARCHAR(300),
+            is_present BOOLEAN NOT NULL DEFAULT FALSE,
+            is_published BOOLEAN NOT NULL DEFAULT TRUE,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `);
+        await tx.unsafe("DELETE FROM church_milestones");
+        for (const row of localRows) {
+          await tx.unsafe(
+            `INSERT INTO church_milestones (
+               id, year, title, description, photo_url, photo_alt, photo_caption,
+               is_present, is_published, sort_order, created_at, updated_at
+             )
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+            [
+              row.id,
+              row.year,
+              row.title,
+              row.description,
+              row.photo_url,
+              row.photo_alt,
+              row.photo_caption,
+              Boolean(row.is_present),
+              Boolean(row.is_published),
+              row.sort_order ?? 0,
+              row.created_at,
+              row.updated_at,
+            ]
+          );
+        }
+        await tx.unsafe(
+          "SELECT setval(pg_get_serial_sequence('church_milestones', 'id'), COALESCE((SELECT MAX(id) FROM church_milestones), 1), true)"
+        );
+      });
+      console.log(`[milestones] Mirrored ${localRows.length} milestone(s) to Cloud DB.`);
+      return true;
+    } finally {
+      await cloudSql.end({ timeout: 5 }).catch(() => {});
+    }
+  } catch (err: any) {
+    console.warn("[milestones] Cloud mirror skipped:", err?.message || err);
+    return false;
+  }
+}
 
 const SAFE_PHOTO_URL_RE = /^(https?:\/\/|\/|data:image\/(png|jpe?g|webp|gif);base64,)/i;
 const MAX_PHOTO_URL_LENGTH = 6 * 1024 * 1024; // 6 MB base64 cap
@@ -191,6 +283,7 @@ router.post("/", authMiddleware, requireRoles("Admin", "IT Admin", "Pastor"), as
       created?.id || null,
       `Created church milestone: ${d.title}`
     );
+    await mirrorMilestonesToCloud();
     emitRealtimeEvent("milestones:changed", { id: created?.id });
     return res.status(201).json(created);
   } catch {
@@ -253,6 +346,7 @@ router.put("/:id", authMiddleware, requireRoles("Admin", "IT Admin", "Pastor"), 
       id,
       `Updated church milestone: ${d.title || existing.title}`
     );
+    await mirrorMilestonesToCloud();
     emitRealtimeEvent("milestones:changed", { id });
     return res.json(updated);
   } catch {
@@ -279,6 +373,7 @@ router.delete("/:id", authMiddleware, requireRoles("Admin", "IT Admin", "Pastor"
       id,
       `Deleted church milestone: ${existing.title}`
     );
+    await mirrorMilestonesToCloud();
     emitRealtimeEvent("milestones:changed", { id });
     return res.json({ message: "Milestone deleted." });
   } catch {

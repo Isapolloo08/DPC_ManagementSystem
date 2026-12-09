@@ -70,6 +70,7 @@ export const SYNC_TABLES: TableSyncConfig[] = [
   { name: "announcements", label: "Announcements", conflictTarget: "id", isSerial: true },
   { name: "attendance", label: "Attendance Records", conflictTarget: "id", isSerial: true },
   { name: "services", label: "Service Calendar", conflictTarget: "service_date, service_type", isSerial: true },
+  { name: "church_milestones", label: "Church Milestones", conflictTarget: "id", isSerial: true },
   { name: "audit_logs", label: "Audit Logs", conflictTarget: "id", isSerial: true }
 ];
 
@@ -115,6 +116,7 @@ export function createCloudClient(url: string) {
   const cleanUrl = cleanDbConnectionString(url);
   const isSupabaseOrRemote =
     cleanUrl.includes("supabase") ||
+    cleanUrl.includes("neon.tech") ||
     cleanUrl.includes("render") ||
     cleanUrl.includes("sslmode=require") ||
     process.env.NODE_ENV === "production";
@@ -269,9 +271,35 @@ async function synchronize(
   const source = direction === "push" ? sql : cloudSql;
   const target = direction === "push" ? cloudSql : sql;
   try {
+    // If an older cloud server instance (e.g. Render wake-up) is stuck in a
+    // multi-minute family_relationships startup backfill holding advisory lock
+    // 170017, cancel/terminate that stale backfill so Cloud Push can proceed.
+    if (direction === "push") {
+      try {
+        const staleBackfills = await cloudSql.unsafe<{ pid: number }[]>(`
+          SELECT a.pid
+          FROM pg_stat_activity a
+          JOIN pg_locks l ON l.pid = a.pid
+          WHERE a.datname = current_database()
+            AND a.pid <> pg_backend_pid()
+            AND l.locktype = 'advisory'
+            AND l.objid = 170017
+            AND l.granted = true
+            AND a.xact_start < NOW() - INTERVAL '20 seconds'
+            AND (a.query ILIKE '%family_relationships%' OR a.query ILIKE '%family_people%' OR a.state = 'idle in transaction')
+        `);
+        for (const row of staleBackfills) {
+          await cloudSql.unsafe("SELECT pg_terminate_backend($1)", [row.pid]).catch(() => {});
+        }
+        if (staleBackfills.length > 0) {
+          console.warn(`[CloudSync] Cleared ${staleBackfills.length} stale cloud family-tree backfill lock(s) before push.`);
+        }
+      } catch {}
+    }
+
     const result = await target.begin(async (tx: any) => {
-      await tx.unsafe("SET LOCAL statement_timeout = '30s'");
-      await tx.unsafe("SET LOCAL lock_timeout = '5s'");
+      await tx.unsafe("SET LOCAL statement_timeout = '60s'");
+      await tx.unsafe("SET LOCAL lock_timeout = '20s'");
       const [lock] = await tx.unsafe("SELECT pg_try_advisory_xact_lock(728194, 1) AS locked");
       if (!lock.locked) throw new Error("Another cloud sync is already writing to this database. Retry when it finishes.");
       if (direction === "push") {
@@ -331,10 +359,16 @@ async function synchronize(
           if (!migration) throw new Error("Missing event ministries migration 022");
           await tx.unsafe(fs.readFileSync(migration, "utf8"));
         }
+        const milestoneTable = await tx.unsafe("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'church_milestones'");
+        if (!milestoneTable.length) {
+          const migration = getMigrationFilePath("031_church_milestones.sql");
+          if (!migration) throw new Error("Missing church milestones migration 031");
+          await tx.unsafe(fs.readFileSync(migration, "utf8"));
+        }
       }
       const counts = await source.begin(async (readTx: any) => {
         await readTx.unsafe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
-        await readTx.unsafe("SET LOCAL statement_timeout = '30s'");
+        await readTx.unsafe("SET LOCAL statement_timeout = '60s'");
         return transferTables(readTx, tx, SYNC_TABLES, direction, onProgress, signal);
       });
       if (signal?.aborted) throw new Error("Cloud sync cancelled because the client disconnected. No transfer was committed.");
@@ -360,7 +394,28 @@ async function synchronize(
       }
     }
     return { success: true, ...result,
-      message: `Successfully ${direction === "push" ? "pushed" : "pulled"} ${result.totalRows} records across ${result.syncedTables} tables ${direction === "push" ? "to Supabase Cloud" : "into Local Database"}.${metadataWarning}` };
+      message: `Successfully ${direction === "push" ? "pushed" : "pulled"} ${result.totalRows} records across ${result.syncedTables} tables ${direction === "push" ? "to Cloud Database" : "into Local Database"}.${metadataWarning}` };
+  } catch (err: any) {
+    if (err?.code === "55P03") {
+      const step = err?._syncStep || "unknown_step";
+      let blockers: any[] = [];
+      try {
+        blockers = await cloudSql.unsafe(`
+          SELECT pid, state, wait_event_type, wait_event,
+                 EXTRACT(EPOCH FROM (NOW() - xact_start))::int AS xact_age_sec,
+                 LEFT(query, 100) AS query_preview
+          FROM pg_stat_activity
+          WHERE datname = current_database()
+            AND pid <> pg_backend_pid()
+            AND state <> 'idle'
+          ORDER BY xact_start ASC NULLS LAST
+          LIMIT 5
+        `);
+      } catch {}
+      console.error(`[CloudSync] Lock timeout (55P03) at step=${step}. Active cloud sessions:`, JSON.stringify(blockers));
+      throw new Error(`Cloud database is currently busy with another request (lock timeout at ${step}). Please wait a few seconds and retry Cloud Sync.`);
+    }
+    throw err;
   } finally {
     await cloudSql.end({ timeout: 5 }).catch(() => {});
   }

@@ -1,6 +1,7 @@
 import { ViewportOverlay } from "../common/ViewportOverlay";
 import './sidebar.css';
 import React, { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "../../context/AuthContext";
 import { ChurchLogo } from "../common/ChurchLogo";
 import {
@@ -56,6 +57,57 @@ const NAVIGATION_ORDER: NavTab[] = [
   "reports", "users", "audit", "settings", "profile",
 ];
 
+type NavGroupId = "people" | "discipleship" | "events" | "communications" | "admin";
+
+interface NavGroupDef {
+  id: NavGroupId;
+  label: string;
+  icon: React.ReactNode;
+  tabs: NavTab[];
+}
+
+const PINNED_TOP_TABS: NavTab[] = ["dashboard", "leader-dashboard"];
+
+const NAV_GROUPS: NavGroupDef[] = [
+  {
+    id: "people",
+    label: "People & Attendance",
+    icon: <Users className="w-4 h-4 shrink-0" />,
+    tabs: ["members", "leader-members", "plannedvisits", "attendance", "attendancelog"],
+  },
+  {
+    id: "discipleship",
+    label: "Discipleship & Study",
+    icon: <BookOpen className="w-4 h-4 shrink-0" />,
+    tabs: ["biblestudy", "leaderportal", "leader-biblestudy", "curriculum", "biblereading"],
+  },
+  {
+    id: "events",
+    label: "Events & Rosters",
+    icon: <Calendar className="w-4 h-4 shrink-0" />,
+    tabs: ["events", "plans", "sundaycycle", "duty", "dishwashing"],
+  },
+  {
+    id: "communications",
+    label: "Comms & Story",
+    icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+    tabs: ["communications", "milestones", "notifications"],
+  },
+  {
+    id: "admin",
+    label: "Administration",
+    icon: <Sliders className="w-4 h-4 shrink-0" />,
+    tabs: ["reports", "users", "settings", "audit"],
+  },
+];
+
+const SIDEBAR_GROUPS_STORAGE_KEY = "dpc_sidebar_open_groups_v1";
+
+function findGroupForTab(tab: NavTab): NavGroupId | null {
+  const match = NAV_GROUPS.find((g) => g.tabs.includes(tab));
+  return match ? match.id : null;
+}
+
 const navigationRank = (tab: NavTab) => {
   const rank = NAVIGATION_ORDER.indexOf(tab);
   return rank < 0 ? NAVIGATION_ORDER.length : rank;
@@ -66,7 +118,110 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
+  const [flyout, setFlyout] = useState<{ groupId: NavGroupId; top: number; left: number } | null>(null);
+  const flyoutCloseTimerRef = useRef<number | null>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+
+  const cancelFlyoutClose = () => {
+    if (flyoutCloseTimerRef.current !== null) {
+      window.clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+  };
+
+  const scheduleFlyoutClose = () => {
+    cancelFlyoutClose();
+    flyoutCloseTimerRef.current = window.setTimeout(() => {
+      setFlyout(null);
+      flyoutCloseTimerRef.current = null;
+    }, 150);
+  };
+
+  const openGroupFlyout = (groupId: NavGroupId, targetEl: HTMLElement, itemCount: number) => {
+    cancelFlyoutClose();
+    const rect = targetEl.getBoundingClientRect();
+    const estimatedHeight = 46 + itemCount * 40 + 16;
+    const clampedTop = Math.max(12, Math.min(rect.top, window.innerHeight - estimatedHeight - 12));
+    setFlyout({
+      groupId,
+      top: clampedTop,
+      left: rect.right + 10,
+    });
+  };
+
+  useEffect(() => {
+    if (!isCollapsed) {
+      cancelFlyoutClose();
+      setFlyout(null);
+    }
+  }, [isCollapsed]);
+
+  useEffect(() => {
+    if (!flyout) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFlyout(null);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (flyoutRef.current?.contains(target)) return;
+      if (scrollRef.current?.contains(target)) return;
+      setFlyout(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [flyout]);
+
+  useEffect(() => () => cancelFlyoutClose(), []);
+  const [openGroups, setOpenGroups] = useState<Record<NavGroupId, boolean>>(() => {
+    const initial: Record<NavGroupId, boolean> = {
+      people: true,
+      discipleship: false,
+      events: false,
+      communications: false,
+      admin: false,
+    };
+    try {
+      const saved = localStorage.getItem(SIDEBAR_GROUPS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") {
+          return { ...initial, ...parsed };
+        }
+      }
+    } catch {}
+    const activeGroup = findGroupForTab(currentTab);
+    if (activeGroup) initial[activeGroup] = true;
+    return initial;
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const activeGroup = findGroupForTab(currentTab);
+    if (activeGroup) {
+      setOpenGroups((prev) => {
+        if (prev[activeGroup]) return prev;
+        const next = { ...prev, [activeGroup]: true };
+        try {
+          localStorage.setItem(SIDEBAR_GROUPS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
+  }, [currentTab]);
+
+  const toggleGroup = (groupId: NavGroupId) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try {
+        localStorage.setItem(SIDEBAR_GROUPS_STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const checkScroll = () => {
     if (!scrollRef.current) return;
@@ -88,7 +243,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
       resizeObserver.disconnect();
       window.removeEventListener("resize", checkScroll);
     };
-  }, [currentTab, isCollapsed]);
+  }, [currentTab, isCollapsed, openGroups]);
 
   const scrollUp = () => {
     scrollRef.current?.scrollBy({ top: -160, behavior: "smooth" });
@@ -372,31 +527,291 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentTab, onSelectTab, isOpe
                   {getSidebarTitle()}
                 </p>
               )}
-              {activeNavItems.map((item) => {
-                if ((item as any).roles && user && !(item as any).roles.includes(user.role_name)) {
-                  return null;
+
+              {(() => {
+                const visibleItems = activeNavItems.filter(
+                  (item) => !((item as any).roles && user && !(item as any).roles.includes(user.role_name))
+                );
+                const isItemActive = (id: NavTab) =>
+                  isLeader
+                    ? (currentTab === id || (id === "leader-dashboard" && currentTab === "dashboard"))
+                    : currentTab === id;
+
+                const pinnedItems = visibleItems.filter((item) => PINNED_TOP_TABS.includes(item.id));
+                const groupedTabIds = new Set<NavTab>([
+                  ...PINNED_TOP_TABS,
+                  ...NAV_GROUPS.flatMap((g) => g.tabs),
+                ]);
+                const ungroupedItems = visibleItems.filter((item) => !groupedTabIds.has(item.id));
+
+                if (isCollapsed) {
+                  const activeFlyoutGroup = flyout
+                    ? NAV_GROUPS.find((g) => g.id === flyout.groupId) || null
+                    : null;
+                  const activeFlyoutItems = activeFlyoutGroup
+                    ? visibleItems.filter((item) => activeFlyoutGroup.tabs.includes(item.id))
+                    : [];
+
+                  return (
+                    <>
+                      {pinnedItems.map((item) => {
+                        const isActive = isItemActive(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setFlyout(null);
+                              handleTabClick(item.id);
+                            }}
+                            onMouseEnter={scheduleFlyoutClose}
+                            title={item.label}
+                            aria-current={isActive ? "page" : undefined}
+                            className="sidebar-nav-item w-full flex items-center justify-center px-2 py-2 rounded-xl text-xs cursor-pointer font-medium"
+                          >
+                            <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                          </button>
+                        );
+                      })}
+
+                      {NAV_GROUPS.map((group) => {
+                        const groupItems = visibleItems.filter((item) => group.tabs.includes(item.id));
+                        if (groupItems.length === 0) return null;
+
+                        if (groupItems.length === 1) {
+                          const item = groupItems[0];
+                          const isActive = isItemActive(item.id);
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setFlyout(null);
+                                handleTabClick(item.id);
+                              }}
+                              onMouseEnter={scheduleFlyoutClose}
+                              title={item.label}
+                              aria-current={isActive ? "page" : undefined}
+                              className="sidebar-nav-item w-full flex items-center justify-center px-2 py-2 rounded-xl text-xs cursor-pointer font-medium"
+                            >
+                              <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                            </button>
+                          );
+                        }
+
+                        const hasActiveChild = groupItems.some((item) => isItemActive(item.id));
+                        const isFlyoutOpen = flyout?.groupId === group.id;
+
+                        return (
+                          <button
+                            key={group.id}
+                            type="button"
+                            onMouseEnter={(e) => openGroupFlyout(group.id, e.currentTarget, groupItems.length)}
+                            onMouseLeave={scheduleFlyoutClose}
+                            onClick={(e) => {
+                              if (isFlyoutOpen) {
+                                setFlyout(null);
+                              } else {
+                                openGroupFlyout(group.id, e.currentTarget, groupItems.length);
+                              }
+                            }}
+                            aria-expanded={isFlyoutOpen}
+                            aria-haspopup="menu"
+                            aria-label={group.label}
+                            data-has-active={hasActiveChild ? "true" : undefined}
+                            data-flyout-open={isFlyoutOpen ? "true" : undefined}
+                            className="sidebar-nav-item sidebar-rail-group-btn w-full flex items-center justify-center px-2 py-2 rounded-xl text-xs cursor-pointer font-medium"
+                          >
+                            <span className="sidebar-nav-icon shrink-0">{group.icon}</span>
+                          </button>
+                        );
+                      })}
+
+                      {ungroupedItems.map((item) => {
+                        const isActive = isItemActive(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setFlyout(null);
+                              handleTabClick(item.id);
+                            }}
+                            onMouseEnter={scheduleFlyoutClose}
+                            title={item.label}
+                            aria-current={isActive ? "page" : undefined}
+                            className="sidebar-nav-item w-full flex items-center justify-center px-2 py-2 rounded-xl text-xs cursor-pointer font-medium"
+                          >
+                            <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                          </button>
+                        );
+                      })}
+
+                      {flyout && activeFlyoutGroup && activeFlyoutItems.length > 0 && createPortal(
+                        <div
+                          ref={flyoutRef}
+                          role="menu"
+                          aria-label={activeFlyoutGroup.label}
+                          onMouseEnter={cancelFlyoutClose}
+                          onMouseLeave={scheduleFlyoutClose}
+                          className="sidebar-flyout"
+                          style={{ top: `${flyout.top}px`, left: `${flyout.left}px` }}
+                        >
+                          <div className="sidebar-flyout-header">
+                            <span className="sidebar-flyout-dot" aria-hidden="true" />
+                            <span>{activeFlyoutGroup.label}</span>
+                          </div>
+                          <div className="sidebar-flyout-list">
+                            {activeFlyoutItems.map((item) => {
+                              const isActive = isItemActive(item.id);
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  role="menuitem"
+                                  aria-current={isActive ? "page" : undefined}
+                                  onClick={() => {
+                                    setFlyout(null);
+                                    handleTabClick(item.id);
+                                  }}
+                                  className="sidebar-flyout-item"
+                                >
+                                  <span className="sidebar-flyout-item-icon">{item.icon}</span>
+                                  <span className="truncate">{item.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>,
+                        document.body
+                      )}
+                    </>
+                  );
                 }
 
-                const isActive = isLeader
-                  ? (currentTab === item.id || (item.id === "leader-dashboard" && currentTab === "dashboard"))
-                  : currentTab === item.id;
                 return (
-                  <button
-                    key={item.id}
-                    onClick={() => handleTabClick(item.id)}
-                    title={item.label}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`sidebar-nav-item w-full flex items-center ${isCollapsed ? "justify-center px-2 py-2" : "px-3 py-2 text-left"} rounded-xl text-xs cursor-pointer font-medium`}
-                  >
-                    <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5 min-w-0"}`}>
-                      <span className="sidebar-nav-icon shrink-0">
-                        {item.icon}
-                      </span>
-                      {!isCollapsed && <span className="min-w-0 whitespace-normal leading-snug">{item.label}</span>}
-                    </div>
-                  </button>
+                  <>
+                    {/* Pinned top-level items (e.g., Dashboard) */}
+                    {pinnedItems.map((item) => {
+                      const isActive = isItemActive(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleTabClick(item.id)}
+                          title={item.label}
+                          aria-current={isActive ? "page" : undefined}
+                          className="sidebar-nav-item w-full flex items-center px-3 py-2 text-left rounded-xl text-xs cursor-pointer font-medium"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                            <span className="min-w-0 whitespace-normal leading-snug">{item.label}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    {/* Collapsible Submenu Groups */}
+                    {NAV_GROUPS.map((group) => {
+                      const groupItems = visibleItems.filter((item) => group.tabs.includes(item.id));
+                      if (groupItems.length === 0) return null;
+
+                      // If a role only has 1 item in a group, render it directly without an unnecessary dropdown
+                      if (groupItems.length === 1) {
+                        const item = groupItems[0];
+                        const isActive = isItemActive(item.id);
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => handleTabClick(item.id)}
+                            title={item.label}
+                            aria-current={isActive ? "page" : undefined}
+                            className="sidebar-nav-item w-full flex items-center px-3 py-2 text-left rounded-xl text-xs cursor-pointer font-medium"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                              <span className="min-w-0 whitespace-normal leading-snug">{item.label}</span>
+                            </div>
+                          </button>
+                        );
+                      }
+
+                      const isExpanded = Boolean(openGroups[group.id]);
+                      const hasActiveChild = groupItems.some((item) => isItemActive(item.id));
+
+                      return (
+                        <div key={group.id} className="sidebar-group">
+                          <button
+                            type="button"
+                            onClick={() => toggleGroup(group.id)}
+                            aria-expanded={isExpanded}
+                            data-has-active={hasActiveChild ? "true" : undefined}
+                            className="sidebar-group-trigger w-full flex items-center justify-between px-3 py-2 text-left rounded-xl text-xs cursor-pointer font-medium"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="sidebar-nav-icon shrink-0">{group.icon}</span>
+                              <span className="min-w-0 truncate leading-snug">{group.label}</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {hasActiveChild && !isExpanded && (
+                                <span className="sidebar-group-active-dot" aria-hidden="true" />
+                              )}
+                              <ChevronDown
+                                className={`sidebar-group-chevron w-3.5 h-3.5 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`}
+                                aria-hidden="true"
+                              />
+                            </div>
+                          </button>
+
+                          {isExpanded && (
+                            <div className="sidebar-submenu" role="group" aria-label={group.label}>
+                              {groupItems.map((item) => {
+                                const isActive = isItemActive(item.id);
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => handleTabClick(item.id)}
+                                    title={item.label}
+                                    aria-current={isActive ? "page" : undefined}
+                                    className="sidebar-nav-item sidebar-sub-item w-full flex items-center px-2.5 py-1.5 text-left rounded-lg text-xs cursor-pointer font-medium"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="sidebar-sub-icon shrink-0">{item.icon}</span>
+                                      <span className="min-w-0 whitespace-normal leading-snug">{item.label}</span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Any ungrouped fallback items */}
+                    {ungroupedItems.map((item) => {
+                      const isActive = isItemActive(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleTabClick(item.id)}
+                          title={item.label}
+                          aria-current={isActive ? "page" : undefined}
+                          className="sidebar-nav-item w-full flex items-center px-3 py-2 text-left rounded-xl text-xs cursor-pointer font-medium"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="sidebar-nav-icon shrink-0">{item.icon}</span>
+                            <span className="min-w-0 whitespace-normal leading-snug">{item.label}</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </>
                 );
-              })}
+              })()}
             </div>
 
             {/* Ministry Legend (Scoped to Designated Ministry for Coordinators) */}

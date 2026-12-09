@@ -25,7 +25,14 @@ export async function transferTables(
   checkActive();
 
   // Use the same lock ordering as member and relationship writes.
-  if (tables.some(table=>table.name==='family_people')) await target.unsafe('SELECT pg_advisory_xact_lock(170017)');
+  if (tables.some(table=>table.name==='family_people')) {
+    try {
+      await target.unsafe('SELECT pg_advisory_xact_lock(170017)');
+    } catch (err: any) {
+      if (err?.code === "55P03") err._syncStep = "advisory_lock:family_people(170017)";
+      throw err;
+    }
+  }
 
   // Fail before copying data if an unsupported schema difference remains.
   const columnQuery = `SELECT table_name, column_name, data_type FROM information_schema.columns
@@ -39,7 +46,12 @@ export async function transferTables(
   const invitationBoundary=sourceTableSet.has('invitation_sync_node') || targetTableSet.has('invitation_sync_node');
   if(invitationBoundary) {
     if(!sourceTableSet.has('invitation_sync_node')||!targetTableSet.has('invitation_sync_node')) throw new Error('Apply invitation synchronization migration 023 to both environments before Cloud Sync. No transfer was committed.');
-    await target.unsafe('SELECT pg_advisory_xact_lock(237024)');
+    try {
+      await target.unsafe('SELECT pg_advisory_xact_lock(237024)');
+    } catch (err: any) {
+      if (err?.code === "55P03") err._syncStep = "advisory_lock:invitation_sync(237024)";
+      throw err;
+    }
   }
   for (const { name } of tables) {
     if (!sourceTableSet.has(name) || !targetTableSet.has(name)) {

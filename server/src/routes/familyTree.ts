@@ -31,8 +31,8 @@ router.get("/households/:id/tree", async (req, res) => {
     );
     if (!household)
       return res.status(404).json({ error: "Household not found" });
-    // Idempotent upgrade also covers legacy backups and households received by sync.
-    await db.transaction(client => syncRecordedHouseholdChildren(client));
+    // Idempotent upgrade scoped to this household (avoids locking all 1,000+ households on every read).
+    await db.transaction(client => syncRecordedHouseholdChildren(client, id));
     const legacy = await db.get("SELECT father_name,mother_name,guardian_name,family_members FROM households WHERE id=$1", [id]);
     const normalize = (name: unknown) => String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
     const entries = legacy?.family_members || [];
@@ -71,11 +71,20 @@ router.get("/members/:id/parents", async (req, res) => {
   try {
     const id = idOf(req.params.id);
     const member = await db.get(
-      "SELECT id,parents_household_id FROM members WHERE id=$1",
+      "SELECT id,household_id,parents_household_id FROM members WHERE id=$1",
       [id],
     );
     if (!member) return res.status(404).json({ error: "Member not found" });
-    await db.transaction(client => syncRecordedHouseholdChildren(client));
+    const targetHouseholdIds = Array.from(
+      new Set([member.household_id, member.parents_household_id].filter((hid): hid is number => Number.isInteger(hid) && hid > 0))
+    );
+    if (targetHouseholdIds.length > 0) {
+      await db.transaction(async (client) => {
+        for (const hid of targetHouseholdIds) {
+          await syncRecordedHouseholdChildren(client, hid);
+        }
+      });
+    }
     const parents = await db.all(
       `${peopleProjection} JOIN family_relationships r ON r.from_person_id=p.id
       JOIN family_people child ON child.id=r.to_person_id WHERE child.member_id=$1 AND r.kind='parent' AND r.deleted_at IS NULL`,
