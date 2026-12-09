@@ -13,9 +13,16 @@ export interface QueuedEmail {
 
 let transport: nodemailer.Transporter<SMTPPool.SentMessageInfo> | undefined;
 let signature = '';
-export const emailProvider = () => process.env.EMAIL_PROVIDER || (process.env.RESEND_API_KEY ? 'resend' : 'smtp');
+export const emailProvider = () =>
+  process.env.EMAIL_PROVIDER ||
+  (process.env.BREVO_API_KEY ? 'brevo' : process.env.RESEND_API_KEY ? 'resend' : 'smtp');
 
 export function emailConfigurationError(settings: NotificationEmailSettings) {
+  if (emailProvider() === 'brevo') {
+    return process.env.BREVO_API_KEY && (process.env.BREVO_FROM_EMAIL || settings.fromEmail)
+      ? null
+      : 'Brevo API key or verified sender email is missing';
+  }
   if (emailProvider() === 'resend') {
     return process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL ? null : 'Resend API key or verified sender is missing';
   }
@@ -32,6 +39,31 @@ export function closeEmailTransport() {
 export async function sendQueuedEmail(message: QueuedEmail, settings: NotificationEmailSettings) {
   const configurationError = emailConfigurationError(settings);
   if (configurationError) throw new Error(configurationError);
+  if (emailProvider() === 'brevo') {
+    // HTTPS works on Render Free, and Brevo supports verified single-sender Gmail addresses without a custom domain.
+    const senderEmail = (process.env.BREVO_FROM_EMAIL || settings.fromEmail || '').trim();
+    const senderName = (settings.fromName || 'Daet Presbyterian Church').replace(/["\r\n]/g, '');
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': process.env.BREVO_API_KEY!,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: message.to_email }],
+        subject: message.subject,
+        htmlContent: message.body_html,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const result = await response.json().catch(() => null) as { messageId?: string; message?: string } | null;
+    if (!response.ok || !result?.messageId) {
+      throw new Error(`Brevo did not accept email (HTTP ${response.status}${result?.message ? `: ${result.message}` : ''})`);
+    }
+    return;
+  }
   if (emailProvider() === 'resend') {
     // HTTPS works on Render Free, where outbound SMTP ports are blocked.
     const idempotencyKey = createHash('sha256').update(`${message.id}:${new Date(message.created_at).toISOString()}:${message.to_email}`).digest('hex');
