@@ -57,10 +57,15 @@ export const normalizeServerUrl = (rawInput?: string | null): string => {
   return `http://${input}:4000`.replace(/\/+$/, "");
 };
 
+export const DEFAULT_PRODUCTION_API_URL = "https://dpc-managementsystem.onrender.com";
+
 export const getApiBase = () => {
   if (typeof window !== "undefined") {
     try {
       const configuredIp = localStorage.getItem("dpc_server_ip");
+      if (configuredIp === "__local__") {
+        return "http://127.0.0.1:4000/api";
+      }
       if (configuredIp && configuredIp.trim()) {
         const normalized = normalizeServerUrl(configuredIp);
         return `${normalized}/api`;
@@ -69,6 +74,9 @@ export const getApiBase = () => {
   }
   const envUrl = (import.meta as any).env?.VITE_API_URL;
   if (envUrl) return `${normalizeServerUrl(envUrl)}/api`;
+  if ((import.meta as any).env?.PROD) {
+    return `${DEFAULT_PRODUCTION_API_URL}/api`;
+  }
   if (typeof window === "undefined") return "http://127.0.0.1:4000/api";
   const { hostname, protocol } = window.location;
   if (!hostname || hostname === "localhost" || hostname === "127.0.0.1" || protocol === "file:" || protocol === "app:") {

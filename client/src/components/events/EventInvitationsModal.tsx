@@ -20,9 +20,15 @@ export function EventInvitationsPanel({ event }: { event: EventItem }) {
   const [members, setMembers] = useState<Member[]>([]), [deadline, setDeadline] = useState('');
   const [deleting,setDeleting]=useState<InvitationLink|null>(null);
   const linksPage=useListPagination(data?.links||[],String(event.id),10);
+  const defaultInvitationSiteUrl = import.meta.env.VITE_PUBLIC_APP_URL || 'https://dpc-management-system-phi.vercel.app/';
   const [baseUrl, setBaseUrl] = useState(() => {
-    try { return localStorage.getItem('dpc_invitation_site_url') || import.meta.env.VITE_PUBLIC_APP_URL || (window.location.protocol.startsWith('http') ? window.location.origin + window.location.pathname : 'http://localhost:3000/'); }
-    catch { return import.meta.env.VITE_PUBLIC_APP_URL || 'http://localhost:3000/'; }
+    try {
+      const saved = localStorage.getItem('dpc_invitation_site_url');
+      if (saved && !saved.startsWith('http://localhost') && !saved.includes('onrender.com')) return saved;
+      return defaultInvitationSiteUrl;
+    } catch {
+      return defaultInvitationSiteUrl;
+    }
   });
   const ended = new Date(event.start_time).getTime() <= Date.now();
   const localLink = (() => { try { const host = new URL(baseUrl).hostname; return host === 'localhost' || host === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(host); } catch { return false; } })();

@@ -84,7 +84,7 @@ async function queueInvitationConfirmationEmail(params: {
        VALUES ($1, $2, $3, $4)`,
       [log?.id || null, params.toEmail, subject, html]
     );
-    void processEmailOutbox().catch(() => {});
+    void processEmailOutbox(true).catch(() => {});
     return true;
   } catch (err: any) {
     console.warn("[event-invitations] Confirmation email skipped:", err?.message || err);

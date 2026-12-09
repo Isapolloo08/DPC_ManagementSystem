@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, CheckCircle2, ChevronDown, Cloud, Copy, Laptop, Monitor, Network, PlugZap, Radar, Server, X } from "lucide-react";
-import { getApiBase, normalizeServerUrl } from "../../api";
+import { DEFAULT_PRODUCTION_API_URL, getApiBase, normalizeServerUrl } from "../../api";
 import { withOperation } from "../../services/operationActivity";
 import { useDialogFocus } from "../../hooks/useDialogFocus";
 import { Button } from "./Button";
@@ -32,8 +32,18 @@ export function SystemConfigurationModal(props: Props) {
 }
 
 function SystemConfigurationDialog({ onClose, onConfigSaved }: Props) {
-  const [address, setAddress] = useState(() => localStorage.getItem("dpc_server_ip") || "");
-  const [mode, setMode] = useState<"local" | "remote">(() => localStorage.getItem("dpc_server_ip")?.trim() ? "remote" : "local");
+  const [address, setAddress] = useState(() => {
+    const saved = localStorage.getItem("dpc_server_ip");
+    if (saved === "__local__") return "";
+    if (saved && saved.trim()) return saved;
+    return import.meta.env.PROD ? DEFAULT_PRODUCTION_API_URL : "";
+  });
+  const [mode, setMode] = useState<"local" | "remote">(() => {
+    const saved = localStorage.getItem("dpc_server_ip");
+    if (saved === "__local__") return "local";
+    if (saved && saved.trim()) return "remote";
+    return import.meta.env.PROD ? "remote" : "local";
+  });
   const [config, setConfig] = useState<ServerConfig>({});
   const [testing, setTesting] = useState(false);
   const [finding, setFinding] = useState(false);
@@ -128,7 +138,7 @@ function SystemConfigurationDialog({ onClose, onConfigSaved }: Props) {
         if (result?.success === false) throw new Error("The desktop app could not apply this connection. Try saving again.");
       }
       if (targetAddress) localStorage.setItem("dpc_server_ip", targetAddress);
-      else localStorage.removeItem("dpc_server_ip");
+      else localStorage.setItem("dpc_server_ip", "__local__");
       setFeedback({ success: true, message: "Connection saved.", details: onConfigSaved ? "The app will reload using this connection." : "This connection will be used when the app reloads." });
       onConfigSaved?.();
     } catch (error) {
