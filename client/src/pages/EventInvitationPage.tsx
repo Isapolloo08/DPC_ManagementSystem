@@ -101,7 +101,12 @@ export function EventInvitationPage({ token, editToken }: { token: string; editT
           <div className="event-invitation-details"><p><CalendarDays size={17} /><span>{dateLabel(invitation.start_time)} – {dateLabel(invitation.end_time)}<small>Philippine time (UTC+8)</small></span></p>
             {invitation.location && <p><MapPin size={17} /><span>{invitation.location}</span></p>}
             <p>Event ministry: {invitation.ministry_name || 'All-Church'}</p></div>
-          {invitation.description && <p className="event-invitation-description">{invitation.description}</p>}
+          {invitation.description && (
+            <div className="event-invitation-description">
+              <span className="event-invitation-description-label">About this event</span>
+              <p>{invitation.description}</p>
+            </div>
+          )}
         </>}
         {error && <p className="event-invitation-error" role="alert">{error}</p>}
         {invitation && (!invitation.accepting ? (

@@ -10,7 +10,31 @@
 .event-invitation-details p + p { margin-top: 12px; }
 .event-invitation-details svg { flex-shrink: 0; margin-top: 2px; color: var(--text-muted); }
 .event-invitation-details small { display: block; margin-top: 4px; color: var(--text-muted); }
-.event-invitation-description { font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 20px; }
+.event-invitation-description {
+  padding: 14px 16px;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gold) 8%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--border));
+  border-left: 3px solid var(--gold);
+}
+.event-invitation-description-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.event-invitation-description p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
 .event-invitation-form { display: grid; gap: 18px; }
 .event-invitation-form .ui-input { margin-top: 6px; }
 .event-invitation-member-search { position: relative; }
