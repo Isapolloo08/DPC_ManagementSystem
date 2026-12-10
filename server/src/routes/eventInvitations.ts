@@ -419,4 +419,122 @@ router.post("/public/:token", async (req, res) => {
   } catch { res.status(500).json({ error: "Unable to save your response. Please try again." }); }
 });
 
+// Public Landing Page RSVP endpoint: saves directly into event_invitation_responses
+// under the event's general invitation link (auto-created if none exists) and sends
+// a confirmation email with the Change My Answer link.
+router.post("/public/by-event/:eventId", async (req, res) => {
+  try {
+    const eventId = Number(req.params.eventId);
+    if (!Number.isSafeInteger(eventId) || eventId < 1) {
+      return res.status(400).json({ error: "Invalid event ID." });
+    }
+    const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+    const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+    const rawPhone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
+    const rawAnswer = typeof req.body?.answer === "string" ? req.body.answer.trim().toLowerCase() : "yes";
+    const answer: "yes" | "no" | "maybe" = ["yes", "no", "maybe"].includes(rawAnswer) ? (rawAnswer as any) : "yes";
+    const rawReason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    const attendeesCount = Math.min(20, Math.max(1, Number.isFinite(Number(req.body?.attendees_count)) ? Math.floor(Number(req.body.attendees_count)) : 1));
+
+    if (!rawName || rawName.length > 120) {
+      return res.status(400).json({ error: "Please enter your full name (max 120 characters)." });
+    }
+    if (!rawEmail && !rawPhone) {
+      return res.status(400).json({ error: "Please enter your email address or mobile number." });
+    }
+    if (rawEmail && !emailPattern.test(rawEmail)) {
+      return res.status(400).json({ error: "Please enter a valid email address." });
+    }
+    if ((answer === "no" || answer === "maybe") && !rawReason) {
+      return res.status(400).json({ error: "Please provide a brief reason." });
+    }
+
+    const contact = (rawEmail || rawPhone).slice(0, 160);
+    const noteParts: string[] = [];
+    if (rawReason) noteParts.push(rawReason);
+    if (attendeesCount > 1) noteParts.push(`Attendees: ${attendeesCount}`);
+    if (rawEmail && rawPhone) noteParts.push(`Mobile: ${rawPhone}`);
+    const reasonToSave = noteParts.join(" · ").slice(0, 1000);
+
+    const result = await db.transaction(async (client) => {
+      const evRes = await client.query(
+        `SELECT id, title, start_time, location FROM events WHERE id = $1 FOR SHARE`,
+        [eventId]
+      );
+      const event = evRes.rows[0];
+      if (!event) return { status: 404, error: "Event not found." };
+      if (new Date(event.start_time).getTime() <= Date.now()) {
+        return { status: 410, error: "This event has already started. Registration is closed." };
+      }
+
+      // Reuse existing active general invitation link, or create one automatically
+      const linkRes = await client.query(
+        `SELECT id, token, deadline FROM event_invitation_links
+         WHERE event_id = $1 AND member_id IS NULL AND enabled = TRUE AND NOT archived
+         ORDER BY id ASC LIMIT 1`,
+        [eventId]
+      );
+      let link = linkRes.rows[0];
+      if (!link) {
+        const created = await client.query(
+          `INSERT INTO event_invitation_links (event_id, member_id, token, deadline, enabled, archived)
+           VALUES ($1, NULL, $2, $3, TRUE, FALSE)
+           RETURNING id, token, deadline`,
+          [eventId, randomBytes(32).toString("hex"), event.start_time]
+        );
+        link = created.rows[0];
+      }
+
+      const editToken = randomBytes(32).toString("hex");
+      const responseKey = randomUUID();
+      await client.query(
+        `INSERT INTO event_invitation_responses
+           (invitation_id, response_key, name, contact, answer, reason, event_id, member_id, edit_token)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8)`,
+        [link.id, responseKey, rawName, contact, answer, reasonToSave, eventId, editToken]
+      );
+
+      return {
+        status: 201,
+        eventId: event.id,
+        eventTitle: event.title,
+        startTime: event.start_time,
+        eventLocation: event.location,
+        invitationToken: link.token,
+        editToken,
+      };
+    });
+
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    emitRealtimeEvent("events:changed", { action: "invitation_response", id: result.eventId });
+
+    let emailQueued = false;
+    if (rawEmail && emailPattern.test(rawEmail) && result.editToken && result.invitationToken) {
+      const inviteSiteBase = (process.env.INVITATION_WEB_URL || "https://dpc-management-system-phi.vercel.app/").replace(/\/?$/, "/");
+      const editUrl = `${inviteSiteBase}#/invite/${result.invitationToken}?edit=${result.editToken}`;
+      emailQueued = await queueInvitationConfirmationEmail({
+        toEmail: rawEmail,
+        name: rawName,
+        eventTitle: result.eventTitle,
+        startTime: result.startTime,
+        location: result.eventLocation,
+        answer,
+        reason: reasonToSave,
+        editUrl,
+        isUpdate: false,
+      });
+    }
+
+    return res.status(201).json({
+      message: emailQueued
+        ? "Registration confirmed! We sent a confirmation email with a link to update your response anytime."
+        : "Registration confirmed! We look forward to seeing you.",
+      invitationToken: result.invitationToken,
+      emailQueued,
+    });
+  } catch {
+    return res.status(500).json({ error: "Unable to complete event registration. Please try again." });
+  }
+});
+
 export default router;
