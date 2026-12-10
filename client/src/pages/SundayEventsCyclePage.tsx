@@ -198,7 +198,7 @@ export const SundayEventsCyclePage: React.FC = () => {
       title: "",
       description: "",
       ministry_ids: [],
-      target_ministry_id: null,
+    target_ministry_id: null,
       target_ministry_name: "Church-wide / All Ministries",
       month: new Date().getMonth() + 1,
       week_pattern: "1st_sunday",
@@ -640,10 +640,10 @@ export const SundayEventsCyclePage: React.FC = () => {
                 key={mNum}
                 data-current-month={isCurrentMonth}
                 className={`celebrations-month p-3 rounded-xl border transition-all flex flex-col space-y-2 ${isCurrentMonth
-                  ? "bg-amber-50/50 border-amber-400 ring-2 ring-amber-400/20 shadow-xs"
-                  : monthItemCount > 0
-                    ? "bg-ivory-light/60 border-indigo-100 hover:border-amber-300"
-                    : "bg-gray-50/50 border-gray-100 opacity-60"
+                    ? "bg-amber-50/50 border-amber-400 ring-2 ring-amber-400/20 shadow-xs"
+                    : monthItemCount > 0
+                      ? "bg-ivory-light/60 border-indigo-100 hover:border-amber-300"
+                      : "bg-gray-50/50 border-gray-100 opacity-60"
                   }`}
               >
                 <div className="flex items-center justify-between">
@@ -717,96 +717,96 @@ export const SundayEventsCyclePage: React.FC = () => {
       <FilterPanel title="Event filters" summary={[selectedTypeFilter === "all" ? "All event types" : selectedTypeFilter.replace(/_/g, " "), selectedQuarter === "all" ? "All year" : selectedQuarter, selectedMinistryFilter !== "all" && selectedMinistryFilter, searchQuery].filter(Boolean).join(" · ")}>
         <div className="filter-panel-layout celebrations-filters flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 p-4 rounded-2xl">
 
-          {/* Event Type & Quarter Filter Chips */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Type Filter */}
-            <div data-guide="celebration-type-filter" className="celebrations-segment flex items-center gap-1 p-1 rounded-xl">
-              <button
-                onClick={() => setSelectedTypeFilter("all")}
-                aria-pressed={selectedTypeFilter === "all"}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${selectedTypeFilter === "all"
+        {/* Event Type & Quarter Filter Chips */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Type Filter */}
+          <div data-guide="celebration-type-filter" className="celebrations-segment flex items-center gap-1 p-1 rounded-xl">
+            <button
+              onClick={() => setSelectedTypeFilter("all")}
+              aria-pressed={selectedTypeFilter === "all"}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${selectedTypeFilter === "all"
                   ? "bg-indigo-950 text-white shadow-xs"
                   : "text-charcoal/70 hover:text-charcoal hover:bg-white"
-                  }`}
-              >
-                All Types ({recurringEvents.length + yearRegularEvents.length})
-              </button>
-              <button
-                onClick={() => setSelectedTypeFilter("recurring")}
-                aria-pressed={selectedTypeFilter === "recurring"}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedTypeFilter === "recurring"
+                }`}
+            >
+              All Types ({recurringEvents.length + yearRegularEvents.length})
+            </button>
+            <button
+              onClick={() => setSelectedTypeFilter("recurring")}
+              aria-pressed={selectedTypeFilter === "recurring"}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedTypeFilter === "recurring"
                   ? "bg-amber-500 text-indigo-950 shadow-xs"
                   : "text-charcoal/70 hover:text-charcoal hover:bg-white"
-                  }`}
-              >
-                <Repeat className="w-3.5 h-3.5 text-amber-700" />
-                <span>Annual Celebrations ({recurringEvents.length})</span>
-              </button>
-              <button
-                onClick={() => setSelectedTypeFilter("one_time")}
-                aria-pressed={selectedTypeFilter === "one_time"}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedTypeFilter === "one_time"
+                }`}
+            >
+              <Repeat className="w-3.5 h-3.5 text-amber-700" />
+              <span>Annual Celebrations ({recurringEvents.length})</span>
+            </button>
+            <button
+              onClick={() => setSelectedTypeFilter("one_time")}
+              aria-pressed={selectedTypeFilter === "one_time"}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${selectedTypeFilter === "one_time"
                   ? "bg-indigo-600 text-white shadow-xs"
                   : "text-charcoal/70 hover:text-charcoal hover:bg-white"
-                  }`}
-              >
-                <CalendarDays className="w-3.5 h-3.5" />
-                <span>One-Time Events ({yearRegularEvents.length})</span>
-              </button>
-            </div>
+                }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>One-Time Events ({yearRegularEvents.length})</span>
+            </button>
+          </div>
 
-            {/* Quarter Filter Chips */}
-            <div className="celebrations-segment flex items-center gap-1 p-1 rounded-xl" aria-label="Filter by quarter">
-              {[
-                { id: "all", label: "All Year" },
-                { id: "Q1", label: "Q1" },
-                { id: "Q2", label: "Q2" },
-                { id: "Q3", label: "Q3" },
-                { id: "Q4", label: "Q4" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  aria-pressed={selectedQuarter === tab.id}
-                  onClick={() => setSelectedQuarter(tab.id as any)}
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${selectedQuarter === tab.id
+          {/* Quarter Filter Chips */}
+          <div className="celebrations-segment flex items-center gap-1 p-1 rounded-xl" aria-label="Filter by quarter">
+            {[
+              { id: "all", label: "All Year" },
+              { id: "Q1", label: "Q1" },
+              { id: "Q2", label: "Q2" },
+              { id: "Q3", label: "Q3" },
+              { id: "Q4", label: "Q4" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                aria-pressed={selectedQuarter === tab.id}
+                onClick={() => setSelectedQuarter(tab.id as any)}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${selectedQuarter === tab.id
                     ? "bg-indigo-950 text-white shadow-xs"
                     : "text-charcoal/70 hover:text-charcoal hover:bg-white"
-                    }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Search & Ministry Filter */}
-          <div className="celebrations-search flex items-center gap-2.5 flex-wrap">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
-              <input data-guide="celebration-search"
-                aria-label="Search events and celebrations"
-                type="text"
-                placeholder="Search events, theme, location..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="text-xs pl-9 pr-3.5 py-2 rounded-xl bg-ivory-light border border-indigo-100 focus:outline-hidden focus:ring-2 focus:ring-indigo/20 focus:border-indigo w-52 sm:w-64"
-              />
-            </div>
-
-            <select
-              aria-label="Filter by ministry"
-              value={selectedMinistryFilter}
-              onChange={(e) => setSelectedMinistryFilter(e.target.value)}
-              className="text-xs px-3 py-2 rounded-xl bg-ivory-light border border-indigo-100 font-medium text-charcoal focus:outline-hidden"
-            >
-              <option value="all">All Ministries</option>
-              <option value="Church-wide">Church-wide</option>
-              {ministries.map((m) => (
-                <option key={m.id} value={m.name}>{m.name} Ministry</option>
-              ))}
-            </select>
+                  }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
+
+        {/* Search & Ministry Filter */}
+        <div className="celebrations-search flex items-center gap-2.5 flex-wrap">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
+            <input data-guide="celebration-search"
+              aria-label="Search events and celebrations"
+              type="text"
+              placeholder="Search events, theme, location..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="text-xs pl-9 pr-3.5 py-2 rounded-xl bg-ivory-light border border-indigo-100 focus:outline-hidden focus:ring-2 focus:ring-indigo/20 focus:border-indigo w-52 sm:w-64"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by ministry"
+            value={selectedMinistryFilter}
+            onChange={(e) => setSelectedMinistryFilter(e.target.value)}
+            className="text-xs px-3 py-2 rounded-xl bg-ivory-light border border-indigo-100 font-medium text-charcoal focus:outline-hidden"
+          >
+            <option value="all">All Ministries</option>
+            <option value="Church-wide">Church-wide</option>
+            {ministries.map((m) => (
+              <option key={m.id} value={m.name}>{m.name} Ministry</option>
+            ))}
+          </select>
+        </div>
+      </div>
       </FilterPanel>
 
       {/* ==================================================== */}
@@ -932,8 +932,8 @@ export const SundayEventsCyclePage: React.FC = () => {
                       onClick={() => handleOpenSyncModal(evt)}
                       disabled={evt.is_synced_to_calendar}
                       className={`text-xs font-medium px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${evt.is_synced_to_calendar
-                        ? "bg-emerald-100 text-emerald-800 border border-emerald-300 opacity-80 cursor-default"
-                        : "bg-indigo-950 hover:bg-indigo-900 text-white shadow-xs"
+                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300 opacity-80 cursor-default"
+                          : "bg-indigo-950 hover:bg-indigo-900 text-white shadow-xs"
                         }`}
                     >
                       {evt.is_synced_to_calendar ? (
@@ -1156,8 +1156,8 @@ export const SundayEventsCyclePage: React.FC = () => {
                     type="button"
                     onClick={() => setFormData({ ...formData, is_annual_recurring: true })}
                     className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${formData.is_annual_recurring
-                      ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
-                      : "border-gray-200 bg-white hover:border-gray-300 opacity-70"
+                        ? "border-amber-500 bg-amber-50/70 shadow-sm ring-2 ring-amber-400/20"
+                        : "border-gray-200 bg-white hover:border-gray-300 opacity-70"
                       }`}
                   >
                     <div className="flex items-center justify-between mb-1">
@@ -1179,8 +1179,8 @@ export const SundayEventsCyclePage: React.FC = () => {
                     type="button"
                     onClick={() => setFormData({ ...formData, is_annual_recurring: false })}
                     className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col justify-between ${!formData.is_annual_recurring
-                      ? "border-indigo-600 bg-indigo-50/70 shadow-sm ring-2 ring-indigo-400/20"
-                      : "border-gray-200 bg-white hover:border-gray-300 opacity-70"
+                        ? "border-indigo-600 bg-indigo-50/70 shadow-sm ring-2 ring-indigo-400/20"
+                        : "border-gray-200 bg-white hover:border-gray-300 opacity-70"
                       }`}
                   >
                     <div className="flex items-center justify-between mb-1">
