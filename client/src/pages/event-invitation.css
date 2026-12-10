@@ -52,7 +52,131 @@
 .event-invitation-deadline { font-size: 11px; line-height: 1.7; color: var(--text-muted); }
 .event-invitation-notice, .event-invitation-error { padding: 14px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
 .event-invitation-error { color: rgb(var(--ink-rose-700)); }
-.event-invitation-success { display: grid; justify-items: center; gap: 12px; text-align: center; font-size: 13px; line-height: 1.6; }
+.event-invitation-success { display: grid; justify-items: center; gap: 14px; text-align: center; font-size: 13px; line-height: 1.6; padding: 8px 0 4px; }
 .event-invitation-success svg { color: rgb(var(--ink-emerald-600)); }
-.event-invitation-success h2 { font-weight: 600; font-size: 20px; }
+.event-invitation-success h2 { font-weight: 600; font-size: 21px; letter-spacing: -0.01em; margin: 0; }
+
+/* Refined SVG Checkmark + Staggered Success Reveal */
+.event-invitation-check-wrap {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+}
+.event-invitation-check-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, #10b981 24%, transparent);
+  animation: inviteCheckRipple 720ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.event-invitation-check-svg {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  color: #10b981;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, #10b981 26%, transparent));
+}
+.event-invitation-check-circle {
+  stroke: #10b981;
+  fill: color-mix(in srgb, #10b981 12%, transparent);
+  stroke-dasharray: 151;
+  stroke-dashoffset: 151;
+  transform-origin: center;
+  transform: rotate(-90deg);
+  animation: inviteCircleDraw 520ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+.event-invitation-check-mark {
+  stroke: #10b981;
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: inviteMarkDraw 340ms cubic-bezier(.22, 1, .36, 1) 240ms forwards;
+}
+.event-invitation-stagger-1 {
+  opacity: 0;
+  animation: inviteFadeUp 420ms cubic-bezier(.22, 1, .36, 1) 140ms forwards;
+}
+.event-invitation-stagger-2 {
+  opacity: 0;
+  animation: inviteFadeUp 420ms cubic-bezier(.22, 1, .36, 1) 250ms forwards;
+}
+.event-invitation-stagger-3 {
+  opacity: 0;
+  animation: inviteFadeUp 420ms cubic-bezier(.22, 1, .36, 1) 360ms forwards;
+}
+.event-invitation-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.event-invitation-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+}
+.event-invitation-status-pill--yes {
+  border-color: color-mix(in srgb, #10b981 40%, var(--border));
+  background: color-mix(in srgb, #10b981 10%, var(--surface-2));
+}
+.event-invitation-status-pill--no {
+  border-color: color-mix(in srgb, #f43f5e 40%, var(--border));
+  background: color-mix(in srgb, #f43f5e 10%, var(--surface-2));
+}
+.event-invitation-status-pill--no .event-invitation-status-dot { background: #f43f5e; }
+.event-invitation-status-pill--maybe {
+  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface-2));
+}
+.event-invitation-status-pill--maybe .event-invitation-status-dot { background: var(--gold); }
+.event-invitation-email-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  width: 100%;
+}
+.event-invitation-email-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--gold);
+}
+.event-invitation-email-note strong { color: var(--text); }
+
+@keyframes inviteCircleDraw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes inviteMarkDraw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes inviteCheckRipple {
+  0% { transform: scale(0.7); opacity: 0.65; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes inviteFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-invitation-check-ripple { animation: none; opacity: 0; }
+  .event-invitation-check-circle,
+  .event-invitation-check-mark { animation: none; stroke-dashoffset: 0; }
+  .event-invitation-stagger-1,
+  .event-invitation-stagger-2,
+  .event-invitation-stagger-3 { animation: none; opacity: 1; transform: none; }
+}
 @media (max-width: 480px) { .event-invitation-page { padding: 16px 12px; } .event-invitation-card { padding: 22px 18px; border-radius: 18px; } .event-invitation-card h1 { font-size: 22px; } }

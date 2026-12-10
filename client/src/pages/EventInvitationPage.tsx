@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { CalendarDays, MapPin, CheckCircle2, HeartHandshake } from 'lucide-react';
+import { CalendarDays, MapPin, CheckCircle2, HeartHandshake, MailCheck } from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { publicInvitations, type PublicInvitation, type InvitationAnswer, type InvitationMember } from '../services/eventInvitations';
 import './event-invitation.css';
@@ -126,21 +126,38 @@ export function EventInvitationPage({ token, editToken }: { token: string; editT
             </p>
           )
         ) : saved ?
-          <div className="event-invitation-success" role="status">
-            <CheckCircle2 size={34} />
-            <h2>Thank you, {name}!</h2>
-            <p>Your response has been {isEditingExisting ? 'updated' : 'saved'}: <strong>{answer === 'yes' ? 'I will attend' : answer === 'no' ? 'I cannot attend' : 'Not yet sure'}</strong>.</p>
-            {(answer === 'no' || answer === 'maybe') && reason.trim() && <p>Reason: <em>{reason.trim()}</em></p>}
-            {contact.includes('@') ? (
-              <p>
-                {emailQueued
-                  ? <>We sent a confirmation email to <strong>{contact}</strong>. Use the link in that email if you want to change your answer before {dateLabel(invitation.start_time)}.</>
-                  : <>Keep your email (<strong>{contact}</strong>) handy — you can change your answer until {dateLabel(invitation.start_time)}.</>}
-              </p>
-            ) : (
-              <p>You can update your answer until {dateLabel(invitation.start_time)}.</p>
+          <div className="event-invitation-success event-invitation-success--animated" role="status">
+            <div className="event-invitation-check-wrap" aria-hidden="true">
+              <span className="event-invitation-check-ripple" />
+              <svg className="event-invitation-check-svg" viewBox="0 0 56 56" fill="none">
+                <circle className="event-invitation-check-circle" cx="28" cy="28" r="24" strokeWidth="2.5" />
+                <path className="event-invitation-check-mark" d="M18 28.5L25 35.5L38.5 21.5" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <h2 className="event-invitation-stagger-1">Thank you, {name}!</h2>
+            <div className={`event-invitation-status-pill event-invitation-status-pill--${answer} event-invitation-stagger-2`}>
+              <span className="event-invitation-status-dot" aria-hidden="true" />
+              <span>
+                {isEditingExisting ? 'Response updated: ' : 'Response saved: '}
+                <strong>{answer === 'yes' ? 'I will attend' : answer === 'no' ? 'I cannot attend' : 'Not yet sure'}</strong>
+              </span>
+            </div>
+            {(answer === 'no' || answer === 'maybe') && reason.trim() && (
+              <p className="event-invitation-stagger-2">Reason: <em>{reason.trim()}</em></p>
             )}
-            {isEditingExisting && <Button onClick={() => setSaved(false)}>Change my response again</Button>}
+            {contact.includes('@') ? (
+              <div className="event-invitation-email-note event-invitation-stagger-3">
+                <MailCheck size={16} aria-hidden="true" />
+                <span>
+                  {emailQueued
+                    ? <>We sent a confirmation email to <strong>{contact}</strong>. Use the link in that email if you want to change your answer before {dateLabel(invitation.start_time)}.</>
+                    : <>Keep your email (<strong>{contact}</strong>) handy — you can change your answer until {dateLabel(invitation.start_time)}.</>}
+                </span>
+              </div>
+            ) : (
+              <p className="event-invitation-stagger-3">You can update your answer until {dateLabel(invitation.start_time)}.</p>
+            )}
+            {isEditingExisting && <div className="event-invitation-stagger-3"><Button onClick={() => setSaved(false)}>Change my response again</Button></div>}
           </div> :
           <form onSubmit={submit} className="event-invitation-form">
             {isEditingExisting ? (
