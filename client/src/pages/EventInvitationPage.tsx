@@ -104,7 +104,23 @@ export function EventInvitationPage({ token, editToken }: { token: string; editT
           {invitation.description && <p className="event-invitation-description">{invitation.description}</p>}
         </>}
         {error && <p className="event-invitation-error" role="alert">{error}</p>}
-        {invitation && (!invitation.accepting ? <p className="event-invitation-notice">Responses are closed for this invitation. Please contact the event organizer.</p> : saved ?
+        {invitation && (!invitation.accepting ? (
+          invitation.eventStarted && isEditingExisting ? (
+            <div className="event-invitation-success" role="status">
+              <CheckCircle2 size={34} />
+              <h2>This event has already started</h2>
+              <p>Recorded response for <strong>{name}</strong>: <strong>{answer === 'yes' ? 'I will attend' : answer === 'no' ? 'I cannot attend' : 'Not yet sure'}</strong>.</p>
+              {reason.trim() && <p>Reason / Notes: <em>{reason.trim()}</em></p>}
+              <p>Responses are now read-only. Please contact the event organizer if you need assistance.</p>
+            </div>
+          ) : (
+            <p className="event-invitation-notice">
+              {invitation.eventStarted
+                ? 'This event has already started. Responses are closed.'
+                : 'Online RSVP has closed for this event. Please contact the event organizer.'}
+            </p>
+          )
+        ) : saved ?
           <div className="event-invitation-success" role="status">
             <CheckCircle2 size={34} />
             <h2>Thank you, {name}!</h2>
@@ -113,17 +129,20 @@ export function EventInvitationPage({ token, editToken }: { token: string; editT
             {contact.includes('@') ? (
               <p>
                 {emailQueued
-                  ? <>We sent a confirmation email to <strong>{contact}</strong>. Use the link in that email if you want to change your answer before {dateLabel(invitation.deadline)}.</>
-                  : <>Keep your email (<strong>{contact}</strong>) handy — you can change your answer until {dateLabel(invitation.deadline)}.</>}
+                  ? <>We sent a confirmation email to <strong>{contact}</strong>. Use the link in that email if you want to change your answer before {dateLabel(invitation.start_time)}.</>
+                  : <>Keep your email (<strong>{contact}</strong>) handy — you can change your answer until {dateLabel(invitation.start_time)}.</>}
               </p>
             ) : (
-              <p>You can update your answer until {dateLabel(invitation.deadline)}.</p>
+              <p>You can update your answer until {dateLabel(invitation.start_time)}.</p>
             )}
             {isEditingExisting && <Button onClick={() => setSaved(false)}>Change my response again</Button>}
           </div> :
           <form onSubmit={submit} className="event-invitation-form">
             {isEditingExisting ? (
-              <p className="event-invitation-notice">Updating your previous response for <strong>{name}</strong>{contact ? ` (${contact})` : ''}.</p>
+              <p className="event-invitation-notice">
+                Updating your previous response for <strong>{name}</strong>{contact ? ` (${contact})` : ''}.
+                {invitation.deadlinePassed ? ' Note: the RSVP deadline has passed, so organizers will see this marked as updated after the deadline.' : ''}
+              </p>
             ) : invitation.personal ? <p className="event-invitation-notice">Personal invitation for <strong>{invitation.member_name}</strong>. Please keep this link for yourself.</p> : <>
               <fieldset><legend>Are you a regular member or a guest?</legend><div className="event-invitation-choices">{(['member', 'guest'] as const).map(type =>
                 <label key={type} data-selected={attendeeType === type}><input type="radio" name="attendeeType" checked={attendeeType === type} onChange={() => { setAttendeeType(type); setName(''); setContact(''); setMemberId(''); setSearch(''); }} /><strong>{type === 'member' ? 'Regular Member' : 'Guest'}</strong></label>)}</div></fieldset>
@@ -166,7 +185,11 @@ export function EventInvitationPage({ token, editToken }: { token: string; editT
                 <small>Your reason is visible to authorized event organizers.</small>
               </label>
             )}
-            <p className="event-invitation-deadline">Please respond by {dateLabel(invitation.deadline)}. You can change your answer via the link sent to your email before the deadline.</p>
+            <p className="event-invitation-deadline">
+              {isEditingExisting && invitation.deadlinePassed
+                ? `You can still update or cancel your response until the event starts (${dateLabel(invitation.start_time)}).`
+                : `Please respond by ${dateLabel(invitation.deadline)}. You can change your answer via the link sent to your email until the event starts.`}
+            </p>
             <Button variant="primary" type="submit" pending={saving} disabled={!answer || (!isEditingExisting && !invitation.personal && attendeeType === 'member' && (!memberId || !contact.includes('@'))) || ((answer === 'no' || answer === 'maybe') && !reason.trim())}>{saving ? 'Saving…' : isEditingExisting ? 'Update response' : 'Submit response'}</Button>
           </form>)}
       </>}

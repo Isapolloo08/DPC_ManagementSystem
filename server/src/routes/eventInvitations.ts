@@ -121,7 +121,8 @@ router.get("/events/:eventId", ...organizer, async (req: AuthRequest, res) => {
       (i.enabled AND NOT i.archived AND i.deadline > CURRENT_TIMESTAMP AND e.start_time > CURRENT_TIMESTAMP) AS accepting
       FROM event_invitation_links i JOIN events e ON e.id = i.event_id LEFT JOIN members m ON m.id = i.member_id
       WHERE i.event_id = $1 AND NOT i.archived ORDER BY i.created_at DESC, i.id DESC`, [event.id]);
-    const responses = await db.all(`SELECT r.id, r.invitation_id, r.member_id, r.name, r.contact, r.answer, r.reason, r.updated_at
+    const responses = await db.all(`SELECT r.id, r.invitation_id, r.member_id, r.name, r.contact, r.answer, r.reason, r.updated_at,
+      (r.updated_at > i.deadline) AS updated_after_deadline
       FROM event_invitation_responses r JOIN event_invitation_links i ON i.id = r.invitation_id
       WHERE i.event_id = $1 ORDER BY r.updated_at DESC, r.id DESC LIMIT 1000`, [event.id]);
     const counts = await db.get(`SELECT COUNT(*) FILTER (WHERE r.answer = 'yes')::int AS yes,
@@ -209,8 +210,10 @@ router.get("/public/:token", async (req, res) => {
     if (!tokenPattern.test(req.params.token)) return res.status(404).json({ error: "Invitation not found." });
     const invitation = await db.get(`SELECT i.id AS invitation_id, i.event_id, e.title, e.description, e.start_time, e.end_time, e.location,
       COALESCE((SELECT string_agg(mn.name, ' + ' ORDER BY mn.id) FROM event_ministries em JOIN ministries mn ON mn.id=em.ministry_id WHERE em.event_id=e.id AND em.enabled), min.name, 'All-Church') AS ministry_name,
-      i.deadline, i.member_id IS NOT NULL AS personal, concat_ws(' ', m.first_name, m.last_name) AS member_name,
-      (i.enabled AND NOT i.archived AND i.deadline > CURRENT_TIMESTAMP AND e.start_time > CURRENT_TIMESTAMP) AS accepting
+      i.deadline, i.enabled, i.archived, i.member_id IS NOT NULL AS personal, concat_ws(' ', m.first_name, m.last_name) AS member_name,
+      (i.enabled AND NOT i.archived AND i.deadline > CURRENT_TIMESTAMP AND e.start_time > CURRENT_TIMESTAMP) AS accepting,
+      (e.start_time <= CURRENT_TIMESTAMP) AS event_started,
+      (i.deadline <= CURRENT_TIMESTAMP) AS deadline_passed
       FROM event_invitation_links i JOIN events e ON e.id = i.event_id LEFT JOIN members m ON m.id = i.member_id
       LEFT JOIN ministries min ON min.id = e.ministry_id WHERE i.token = $1`, [req.params.token]);
     if (!invitation) return res.status(404).json({ error: "Invitation not found." });
@@ -243,8 +246,19 @@ router.get("/public/:token", async (req, res) => {
       }
     }
 
-    const { invitation_id: _invId, event_id: _evId, ...publicData } = invitation;
-    res.json({ ...publicData, existingResponse, invalidEditToken });
+    const { invitation_id: _invId, event_id: _evId, enabled, archived, event_started, deadline_passed, ...publicData } = invitation;
+    // Soft deadline: already-registered guests/members with a valid edit link can update/cancel up until event start_time.
+    const acceptingForRequest = existingResponse
+      ? Boolean(enabled && !archived && !event_started)
+      : Boolean(publicData.accepting);
+    res.json({
+      ...publicData,
+      accepting: acceptingForRequest,
+      eventStarted: Boolean(event_started),
+      deadlinePassed: Boolean(deadline_passed),
+      existingResponse,
+      invalidEditToken,
+    });
   } catch { res.status(500).json({ error: "Unable to open this invitation. Please try again." }); }
 });
 
@@ -302,9 +316,11 @@ router.post("/public/:token", async (req, res) => {
         WHERE i.token = $1 FOR UPDATE OF i`, [req.params.token]);
       const invitation = rows[0];
       if (!invitation) return { status: 404, error: "Invitation not found." };
-      if (invitation.archived || !invitation.enabled || new Date(invitation.deadline).getTime() <= Date.now() || new Date(invitation.start_time).getTime() <= Date.now()) return { status: 410, error: "Responses are closed for this invitation." };
+      if (invitation.archived || !invitation.enabled || new Date(invitation.start_time).getTime() <= Date.now()) {
+        return { status: 410, error: new Date(invitation.start_time).getTime() <= Date.now() ? "This event has already started." : "Responses are closed for this invitation." };
+      }
 
-      // Check if updating an existing response via emailed editToken
+      // Check if updating an existing response via emailed editToken (allowed until start_time even after soft RSVP deadline)
       let existingByEdit: any = null;
       if (providedEditToken) {
         const found = await client.query(
@@ -315,6 +331,8 @@ router.post("/public/:token", async (req, res) => {
           return { status: 404, error: "This edit link is no longer valid. Please contact the event organizer." };
         }
         existingByEdit = found.rows[0];
+      } else if (new Date(invitation.deadline).getTime() <= Date.now()) {
+        return { status: 410, error: "Online RSVP has closed for this event." };
       }
 
       const memberId = existingByEdit ? existingByEdit.member_id : (invitation.member_id || (req.body.attendeeType === 'member' ? req.body.member_id : null));
@@ -445,9 +463,6 @@ router.post("/public/by-event/:eventId", async (req, res) => {
     if (rawEmail && !emailPattern.test(rawEmail)) {
       return res.status(400).json({ error: "Please enter a valid email address." });
     }
-    if ((answer === "no" || answer === "maybe") && !rawReason) {
-      return res.status(400).json({ error: "Please provide a brief reason." });
-    }
 
     const contact = (rawEmail || rawPhone).slice(0, 160);
     const noteParts: string[] = [];
@@ -464,17 +479,20 @@ router.post("/public/by-event/:eventId", async (req, res) => {
       const event = evRes.rows[0];
       if (!event) return { status: 404, error: "Event not found." };
       if (new Date(event.start_time).getTime() <= Date.now()) {
-        return { status: 410, error: "This event has already started. Registration is closed." };
+        return { status: 410, error: "Online RSVP has closed for this event." };
       }
 
       // Reuse existing active general invitation link, or create one automatically
       const linkRes = await client.query(
         `SELECT id, token, deadline FROM event_invitation_links
          WHERE event_id = $1 AND member_id IS NULL AND enabled = TRUE AND NOT archived
-         ORDER BY id ASC LIMIT 1`,
+         ORDER BY id DESC LIMIT 1`,
         [eventId]
       );
       let link = linkRes.rows[0];
+      if (link && new Date(link.deadline).getTime() <= Date.now()) {
+        return { status: 410, error: "Online RSVP has closed for this event." };
+      }
       if (!link) {
         const created = await client.query(
           `INSERT INTO event_invitation_links (event_id, member_id, token, deadline, enabled, archived)

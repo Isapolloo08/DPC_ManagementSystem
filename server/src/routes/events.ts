@@ -68,7 +68,8 @@ router.get("/", validatePagination, async (req: Request, res: Response) => {
              e.ministry_id, e.created_by, e.created_at,
              COALESCE((SELECT string_agg(m.name, ' + ' ORDER BY m.id) FROM event_ministries em JOIN ministries m ON m.id=em.ministry_id WHERE em.event_id=e.id AND em.enabled), min.name) as ministry_name, min.color as ministry_color, ${eventMinistryIdsSql()} AS ministry_ids,
              u.name as creator_name,
-             (SELECT COUNT(*) FROM event_registrations WHERE event_id = e.id AND status = 'registered') as rsvp_count
+             (SELECT COUNT(*) FROM event_registrations WHERE event_id = e.id AND status = 'registered') as rsvp_count,
+             (SELECT i.deadline FROM event_invitation_links i WHERE i.event_id = e.id AND i.member_id IS NULL AND i.enabled = TRUE AND NOT i.archived ORDER BY i.id DESC LIMIT 1) as rsvp_deadline
       FROM events e
       LEFT JOIN ministries min ON e.ministry_id = min.id
       LEFT JOIN users u ON e.created_by = u.id
@@ -86,10 +87,19 @@ router.get("/", validatePagination, async (req: Request, res: Response) => {
       events = await db.all(query, params);
     }
 
-    const formatted = events.map(e => ({
-      ...e,
-      rsvp_count: Number(e.rsvp_count || 0)
-    }));
+    const nowMs = Date.now();
+    const formatted = events.map(e => {
+      const rsvpDeadlineIso = e.rsvp_deadline ? new Date(e.rsvp_deadline).toISOString() : null;
+      const startMs = e.start_time ? new Date(e.start_time).getTime() : 0;
+      const deadlineMs = rsvpDeadlineIso ? new Date(rsvpDeadlineIso).getTime() : null;
+      const rsvpOpen = startMs > nowMs && (deadlineMs === null || deadlineMs > nowMs);
+      return {
+        ...e,
+        rsvp_count: Number(e.rsvp_count || 0),
+        rsvp_deadline: rsvpDeadlineIso,
+        rsvp_open: rsvpOpen,
+      };
+    });
 
     if (isPaginated) {
       res.json({

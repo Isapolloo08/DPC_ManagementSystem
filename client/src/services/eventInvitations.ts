@@ -5,7 +5,7 @@ export interface InvitationLink {
 }
 export interface InvitationResponse {
   id: number; name: string; contact: string; member_id: number | null;
-  answer: InvitationAnswer; reason: string; updated_at: string;
+  answer: InvitationAnswer; reason: string; updated_at: string; updated_after_deadline?: boolean;
 }
 export interface InvitationOverview {
   links: InvitationLink[]; responses: InvitationResponse[];
@@ -14,6 +14,8 @@ export interface InvitationOverview {
 export interface PublicInvitation {
   title: string; description: string | null; start_time: string; end_time: string;
   location: string | null; deadline: string; personal: boolean; member_name: string; accepting: boolean; ministry_name?: string;
+  eventStarted?: boolean;
+  deadlinePassed?: boolean;
   existingResponse?: {
     name: string;
     contact: string;
