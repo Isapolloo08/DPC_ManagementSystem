@@ -1,5 +1,5 @@
 import {ActionMenu, type MenuAction} from '../common/ActionMenu';
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
 import {api} from '../../api';
 import {useAuth} from '../../context/AuthContext';
 import {useSocketEvent} from '../../socket';
@@ -15,26 +15,56 @@ import {FilterPanel} from '../common/FilterPanel';
 import {BatchRollCallToolbar} from '../attendance/BatchRollCallToolbar';
 import {UserCheck,UserX,Users,ListChecks,Clock,CheckCircle2,Check,Home,RefreshCw,UserPlus,Info,Search} from 'lucide-react';
 import './event-attendance.css';
-import type {EventAttendanceRosterResponse} from '../../types';
+import {useEventAttendanceRoster} from './useEventAttendanceRoster';
 
 type Participant={key:string;name:string;kind:'Member'|'Guest';member_id?:number;response_id?:number;status:string;reason:string;confirmed:boolean;closed?:boolean;answer:string|null;ministry?:string;household?:string|null;checkedIn?:string|null};
 export function EventAttendancePanel({eventId,header}:{eventId:number;header?:ReactNode}) {
   const {user}=useAuth();
-  const [data,setData]=useState<EventAttendanceRosterResponse|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
+  const [error,setError]=useState('');
   const [filter,setFilter]=useState('expected'),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[walkIn,setWalkIn]=useState(false),[ministry,setMinistry]=useState('all'),[household,setHousehold]=useState('all');
   const [action,setAction]=useState<{person:Participant;status:string}|null>(null),[reason,setReason]=useState('');
   const [closing,setClosing]=useState<'close'|'reopen'|null>(null),[notice,setNotice]=useState('');
+  const {data,loading,refreshing,refreshError,refresh}=useEventAttendanceRoster(eventId,ministry);
+  const waitingForSavedRoster = !!notice && (refreshing || !!refreshError);
+  const attendanceLocked = busy || waitingForSavedRoster;
+  const writeInFlight = useRef(false);
+  const deferredLiveRefresh = useRef(false);
   const closed=!!data?.attendance_closed_at;
   const dateInManila=(value:string|number)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
   const attendanceOpen=data?.attendance_window?.open??(!!data&&dateInManila(Date.now())>=dateInManila(data.event.start_time)&&dateInManila(Date.now())<=dateInManila(data.event.end_time));
-  const canMark=attendanceOpen&&!!user&&['Admin','IT Admin','Pastor','Coordinator','Leader','Volunteer'].includes(user.role_name);
+  const canMark=!waitingForSavedRoster&&attendanceOpen&&!!user&&['Admin','IT Admin','Pastor','Coordinator','Leader','Volunteer'].includes(user.role_name);
   const [batch,setBatch]=useState(false),[method,setMethod]=useState<'present_only'|'absent_rest_present'|'present_rest_absent'>('present_only');
   const [selection,setSelection]=useState<Set<number>>(new Set()),[batchReview,setBatchReview]=useState(false),[batchReason,setBatchReason]=useState('');
-  const requestKey=`${eventId}:${ministry}`;
-  const current=useRef(requestKey);current.current=requestKey;
-  useEffect(()=>{let active=true;setData(null);setLoading(true);setError('');api.getEventAttendanceRoster(eventId,ministry).then(s=>{if(active)setData(s);}).catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[eventId,ministry]);
-  const refresh=async()=>{setError('');try{const fresh=await api.getEventAttendanceRoster(eventId,ministry);if(current.current===requestKey)setData(fresh);}catch(e){if(current.current===requestKey)setError(e instanceof Error?e.message:'Unable to load attendance.');}};
-  useSocketEvent('events:changed',p=>{if(p.id===eventId||p.event_id===eventId)void refresh();},[eventId,ministry]);
+  useSocketEvent('events:changed', event => {
+    if (event.id !== eventId && event.event_id !== eventId) return;
+    if (writeInFlight.current) deferredLiveRefresh.current = true;
+    else refresh();
+  }, [eventId]);
+
+  function refreshAfterSave(message: string) {
+    setNotice(message);
+    refresh();
+  }
+
+  async function saveAttendance(write: () => Promise<void>, fallbackError: string) {
+    if (writeInFlight.current) return;
+    writeInFlight.current = true;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await write();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : fallbackError);
+    } finally {
+      writeInFlight.current = false;
+      setBusy(false);
+      if (deferredLiveRefresh.current) {
+        deferredLiveRefresh.current = false;
+        refresh();
+      }
+    }
+  }
   const people:Participant[]=[...(data?.attendees||[]).map(m=>({key:'member:'+m.member_id,name:`${m.first_name} ${m.last_name}`,kind:'Member' as const,member_id:m.member_id,status:m.status,reason:m.attendance_notes||(m.attendance_confirmed?'':m.invitation_reason)||'',ministry:m.ministry_name||'Unassigned',household:m.household_name,checkedIn:m.checked_in_at,closed:m.attendance_closed,confirmed:!!m.attendance_confirmed,answer:m.invitation_answer||null})),...(data?.guests||[]).map(g=>({key:'guest:'+g.response_id,name:g.name,kind:'Guest' as const,response_id:g.response_id,status:g.status,reason:g.reason||(g.attendance_confirmed?'':g.invitation_reason)||'',ministry:'Guests',checkedIn:g.status==='attended'?g.recorded_at:null,confirmed:g.attendance_confirmed,answer:g.answer}))];
   const matchesStatus=(p:Participant,value=filter)=>value==='all'||(value==='expected'&&((p.status==='registered'||p.status==='unregistered'||p.status==='unconfirmed')&&(p.answer==='yes'||p.member_id!==undefined&&p.status==='registered'&&p.answer===null)||p.status==='attended'))||(value==='present'&&p.status==='attended')||(value==='absent'&&['absent','excused'].includes(p.status))||(value==='pending'&&['registered','unregistered','unconfirmed'].includes(p.status));
   const matchesSearch=(p:Participant)=>[p.name,p.ministry,p.household].filter(Boolean).join(' ').toLowerCase().includes(query.toLowerCase());
@@ -54,21 +84,33 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
   const targetFor=(p:Participant)=>!batchScope.some(person=>person.key===p.key)?'unchanged':absentIds.includes(p.member_id!)?(selection.has(p.member_id!)?'absent':'absent-default'):presentIds.includes(p.member_id!)?(selection.has(p.member_id!)?'present':'present-default'):'unchanged';
   const saveBatch=async()=>{
     if(!canMark||closed||busy||!presentIds.length&&!absentIds.length)return;
-    setBusy(true);setError('');
-    try{
+    await saveAttendance(async () => {
       await api.batchMarkEventAttendance(eventId,{present_ids:presentIds,absent_ids:absentIds,notes:batchReason.trim(),expected_sunday_service_date:data?.event.sunday_service_date||null});
-      setNotice(`Batch roll call saved: ${presentIds.length} Present, ${absentIds.length} Absent.`);
-      setBatchReview(false);setSelection(new Set());setBatchReason('');await refresh();
-    }catch(e){setError(e instanceof Error?e.message:'Batch attendance was not saved.');}finally{setBusy(false);}
+      setBatchReview(false);
+      setSelection(new Set());
+      setBatchReason('');
+      refreshAfterSave(`Batch roll call saved: ${presentIds.length} Present, ${absentIds.length} Absent.`);
+    }, 'Batch attendance was not saved.');
   };
   const save=async()=>{
-    if(!action||!canMark)return;setBusy(true);setError('');
-    try{await api.markEventParticipant(eventId,{member_id:action.person.member_id,response_id:action.person.response_id,status:action.status,reason,expected_sunday_service_date:data?.event.sunday_service_date||null});setAction(null);await refresh();}catch(e){setError(e instanceof Error?e.message:'Attendance was not saved.');}finally{setBusy(false);}
+    if (!action || !canMark || busy) return;
+    await saveAttendance(async () => {
+      await api.markEventParticipant(eventId,{member_id:action.person.member_id,response_id:action.person.response_id,status:action.status,reason,expected_sunday_service_date:data?.event.sunday_service_date||null});
+      setAction(null);
+      refreshAfterSave('Attendance saved.');
+    }, 'Attendance was not saved.');
   };
   const start=(person:Participant,status:string)=>{setReason('');setAction({person,status});};
   const finalize=async(options:{reflect_sunday_absences?:boolean;preview_token?:string;expected_sunday_service_date?:string|null;ministry_ids?:number[]}={})=>{
-    if(!closing)return;setBusy(true);setError('');
-    try{const result=await api.closeEventAttendance(eventId,closing==='reopen',{...options,ministry_id:ministry});setNotice(result.closed?`Selected attendance scope closed. Other ministries remain open until finalized. ${result.no_shows} no-show(s) recorded as Absent; ${result.declined} declined response(s) recorded with their reasons. ${result.sunday_absent||0} marked Absent in Sunday Worship; existing Sunday records were preserved.`:'Attendance reopened. Existing decisions remain available for correction.');setClosing(null);setBatch(false);setBatchReview(false);setSelection(new Set());await refresh();}catch(e){setError(e instanceof Error?e.message:'Attendance closing failed.');}finally{setBusy(false);}
+    if (!closing || attendanceLocked) return;
+    await saveAttendance(async () => {
+      const result = await api.closeEventAttendance(eventId,closing==='reopen',{...options,ministry_id:ministry});
+      setClosing(null);
+      setBatch(false);
+      setBatchReview(false);
+      setSelection(new Set());
+      refreshAfterSave(result.closed?`Selected attendance scope closed. Other ministries remain open until finalized. ${result.no_shows} no-show(s) recorded as Absent; ${result.declined} declined response(s) recorded with their reasons. ${result.sunday_absent||0} marked Absent in Sunday Worship; existing Sunday records were preserved.`:'Attendance reopened. Existing decisions remain available for correction.');
+    }, 'Attendance closing failed.');
   };
   const title=(p:Participant)=>p.status==='attended'?'Present':p.status==='absent'?'Absent':p.status==='excused'?'Excused':p.answer==='maybe'?'Not sure · Unconfirmed':'Waiting for check-in';
   return <section className="event-attendance space-y-5" aria-label="Event attendance">
@@ -76,11 +118,11 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
     {header}
     {data&&<div className="event-check-in-session-badge"><span className={`event-attendance-status event-attendance-status--${closed?'excused':attendanceOpen?'attended':'pending'}`}><Clock size={12}/>{closed?'Attendance closed':attendanceOpen?'Attendance open':'Review only'}</span></div>}
     {data&&!attendanceOpen&&<p role="status" className="rounded-xl border border-line p-4 text-sm">{data.attendance_window?.message||`Attendance can only be marked on ${dateInManila(data.event.start_time)}${dateInManila(data.event.start_time)!==dateInManila(data.event.end_time)?` through ${dateInManila(data.event.end_time)}`:''} (Philippine time).`} You can review the roster and prepare Sunday reflection settings.</p>}
-    <div className="event-check-in-actions"><div><h2 className="font-semibold">Attendance & check-in</h2><p className="text-sm text-muted">RSVP confirms intention. Mark Present only after confirming the person has arrived.</p></div><div className="flex gap-2"><Button disabled={busy||loading} onClick={()=>void refresh()}><RefreshCw size={14}/>Refresh attendance</Button>{['Admin','IT Admin','Pastor','Coordinator'].includes(user?.role_name||'')&&<Button disabled={busy||closed} onClick={()=>setWalkIn(true)}><UserPlus size={14}/>Add member walk-in</Button>}</div></div>
+    <div className="event-check-in-actions"><div><h2 className="font-semibold">Attendance & check-in</h2><p className="text-sm text-muted">RSVP confirms intention. Mark Present only after confirming the person has arrived.</p></div><div className="flex gap-2"><Button disabled={busy||loading||refreshing} onClick={refresh}><RefreshCw size={14}/>Refresh attendance</Button>{['Admin','IT Admin','Pastor','Coordinator'].includes(user?.role_name||'')&&<Button disabled={attendanceLocked||closed} onClick={()=>setWalkIn(true)}><UserPlus size={14}/>Add member walk-in</Button>}</div></div>
     </div>
     <div className="event-attendance-controls">
-    <div className="event-attendance-scope"><label className="ui-field">Attendance scope<select aria-label="Attendance scope" className="ui-input" value={ministry} disabled={busy||!!action||!!closing||batchReview} onChange={e=>{setMinistry(e.target.value);setSelection(new Set());setBatch(false);setNotice('');}}><option value="all">{['Admin','IT Admin','Pastor'].includes(user?.role_name||'')?'All event ministries & guests':'Assigned event ministries'}</option>{(data?.scope_ministries||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select><span className="ui-help">{scopeLabel}. Roll call and closing attendance apply to this scope, including active members without an RSVP. Guests are handled by Admin or Pastor in the all-ministry scope.</span></label></div>
-    {data&&<EventSundayReflection data={data} busy={busy||!!action||batchReview} onBusyChange={setBusy} onSaved={refresh} onError={setError}/>}
+    <div className="event-attendance-scope"><label className="ui-field">Attendance scope<select aria-label="Attendance scope" className="ui-input" value={ministry} disabled={busy||!!action||!!closing||batchReview} onChange={e=>{setMinistry(e.target.value);setSelection(new Set());setBatch(false);setNotice('');setError('');}}><option value="all">{['Admin','IT Admin','Pastor'].includes(user?.role_name||'')?'All event ministries & guests':'Assigned event ministries'}</option>{(data?.scope_ministries||[]).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select><span className="ui-help">{scopeLabel}. Roll call and closing attendance apply to this scope, including active members without an RSVP. Guests are handled by Admin or Pastor in the all-ministry scope.</span></label></div>
+    {data&&<EventSundayReflection data={data} busy={attendanceLocked||!!action||batchReview} onBusyChange={setBusy} onSaved={()=>refreshAfterSave('Sunday reflection saved.')} onError={setError}/>}
     </div>
     <div className="event-attendance-metrics grid grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Event attendance summary">
       <StatCard label="Present at Event" value={people.filter(p=>p.status==='attended').length} icon={<UserCheck/>} tone="emerald" description="Confirmed physical arrivals" />
@@ -88,11 +130,15 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
       <StatCard label="Waiting for Check-In" value={people.filter(p=>['registered','unconfirmed','unregistered'].includes(p.status)).length} icon={<Clock/>} tone="amber" description="Attendance not yet confirmed" />
       <StatCard label="Participants" value={people.length} icon={<Users/>} description={`${people.filter(p=>p.kind==='Member').length} Members · ${people.filter(p=>p.kind==='Guest').length} Guests`} />
     </div>
-    <div className={`event-attendance-session ${closed?'is-closed':'is-open'}`}><Info size={17} aria-hidden="true"/><p className="text-sm text-muted">{closed?`Closed ${new Date(data!.attendance_closed_at!).toLocaleString()}. Reopen to process newly pulled responses; marking corrections is available on event dates.`:'Open. Participants remain unconfirmed until an actual arrival is recorded or the organizer finalizes absences.'}</p>{(data?.can_finalize_attendance??data?.can_manage_sunday_reflection)&&<Button disabled={busy||loading||closed&&data.can_reopen_attendance===false||(!closed&&new Date(data.event.end_time).getTime()>Date.now())} onClick={()=>{setError('');setClosing(closed?'reopen':'close');}}>{closed?'Reopen attendance':'Close attendance & mark remaining Absent'}</Button>}</div>
+    <div className={`event-attendance-session ${closed?'is-closed':'is-open'}`}><Info size={17} aria-hidden="true"/><p className="text-sm text-muted">{closed?`Closed ${new Date(data!.attendance_closed_at!).toLocaleString()}. Reopen to process newly pulled responses; marking corrections is available on event dates.`:'Open. Participants remain unconfirmed until an actual arrival is recorded or the organizer finalizes absences.'}</p>{(data?.can_finalize_attendance??data?.can_manage_sunday_reflection)&&<Button disabled={attendanceLocked||loading||closed&&data.can_reopen_attendance===false||(!closed&&new Date(data.event.end_time).getTime()>Date.now())} onClick={()=>{setError('');setClosing(closed?'reopen':'close');}}>{closed?'Reopen attendance':'Close attendance & mark remaining Absent'}</Button>}</div>
     {closed&&data?.can_reopen_attendance===false&&<p className="ui-help">Attendance was closed for all ministries. Ask Admin or Pastor to reopen it in the all-ministry scope.</p>}
     {!closed&&data&&new Date(data.event.end_time).getTime()>Date.now()&&<p className="text-xs text-muted">Close attendance after the scheduled end to classify expected participants with no confirmed arrival as Absent.</p>}
     {data?.attendance_fully_closed&&<p className="ui-help">All event ministries are closed. Event attendance is fully finalized.</p>}
-    {notice&&<p role="status" className="text-sm">{notice}</p>}
+    {notice&&<p role="status" className="text-sm">
+      {notice}
+      {refreshError==='delayed'&&' Roster refresh is delayed.'}
+      {refreshError==='failed'&&' Roster refresh failed. Select Refresh attendance to try again.'}
+    </p>}
     <FilterPanel className="event-attendance-filters" title="Attendance filters" summary="Expected & present shows accepted invitations, registered walk-ins, and confirmed arrivals.">
     <div className="flex flex-wrap gap-2" aria-label="Attendance filters">{[['expected','Expected & present'],['present','Present'],['absent','Absent / Excused'],['pending','Unconfirmed'],['all','All participants']].map(([value,label])=><Button size="sm" key={value} disabled={busy} aria-label={label} aria-pressed={filter===value} variant={filter===value?'primary':'secondary'} onClick={()=>{setFilter(value);setSelection(new Set());}}>{label} <span className="event-filter-count">{people.filter(p=>matchesStatus(p,value)).length}</span></Button>)}</div>
     <div className="event-attendance-search mt-3">
@@ -103,6 +149,9 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
     <header className="event-attendance-directory-heading"><div className="flex items-center gap-3"><span className={`event-attendance-icon ${batch?'event-attendance-icon--batch':''}`}>{batch?<ListChecks size={20}/>:<UserCheck size={20}/>}</span><div><div className="event-attendance-directory-title"><h2 className="font-semibold text-sm">Special Event Attendance Directory <span className="text-xs text-muted font-normal">({shown.length} participants shown)</span></h2>{batch&&<span className="event-attendance-batch-active">Batch Mode Active</span>}</div><p className="text-xs text-muted mt-1">{batch?'Choose a method, select members, then review before saving.':'Confirm arrivals, record absences, or update attendance in one roll call.'}</p></div></div><div className="event-attendance-directory-tools"><Button className={batch?'event-attendance-batch-exit':''} variant={batch?'secondary':'primary'} aria-expanded={batch} disabled={!canMark||busy||loading||(!batch&&(closed||!batchScope.length))} onClick={()=>{setBatch(!batch);setSelection(new Set());setHousehold('all');}}><ListChecks size={16}/>{batch?'Exit Batch Roll Call':'Batch Roll Call'}</Button><div className="event-attendance-directory-counts"><span className="event-attendance-status event-attendance-status--attended">{people.filter(p=>p.status==='attended').length} Present</span><span className="event-attendance-status event-attendance-status--absent">{people.filter(p=>p.status==='absent').length} Absent</span><span className="event-attendance-status event-attendance-status--excused">{people.filter(p=>p.status==='excused').length} Excused</span></div></div></header>
     {batch&&!closed&&<><BatchRollCallToolbar method={method} onMethodChange={value=>{setMethod(value);setSelection(new Set());}} selectedCount={selectedIds.length} scopeCount={batchScope.length} matchingCount={matching.length} search={query} onSearchChange={setQuery} households={households} household={household} onHouseholdChange={value=>{setHousehold(value);setSelection(new Set());}} onSelectAll={selectMatching} onClear={()=>setSelection(new Set())} onInvert={()=>setSelection(new Set(batchScope.filter(p=>matching.includes(p)?!selection.has(p.member_id!):selection.has(p.member_id!)).map(p=>p.member_id!)))} onSave={()=>{if(presentIds.length+absentIds.length>100){setError('Select up to 100 members per batch, or narrow the ministry scope.');return;}setBatchReason('');setBatchReview(true);}} submitting={busy}/><p className="event-attendance-batch-note">Batch roll call applies to unconfirmed members in the selected ministry, household, and status scope. Guests are confirmed individually. Recorded attendance stays unchanged.</p></>}
     {error&&<p role="alert" className="event-invitations-error">{error}</p>}
+    {!notice&&refreshError&&<p role="status" className="event-invitations-error">
+      {refreshError==='delayed'?'Roster refresh is delayed due to too many requests.':'Unable to refresh the roster. Select Refresh attendance to try again.'}
+    </p>}
     {loading?<p role="status" className="p-5">Loading participants…</p>:!shown.length?<p className="text-sm text-muted p-5">No participants in this view. Invitation responses become available locally after manual Pull.</p>:<div className="event-attendance-table-wrap"><table className="event-attendance-table" data-batch={batch}><thead><tr>{batch&&!closed&&<th scope="col" className="event-attendance-select"><input type="checkbox" aria-label="Select all matching event members" checked={allMatchingSelected} disabled={busy||!matching.length} onChange={()=>{if(allMatchingSelected)setSelection(previous=>new Set([...previous].filter(id=>!matching.some(p=>p.member_id===id))));else selectMatching();}}/></th>}<th scope="col">Member / Guest Name</th><th scope="col">Ministry</th><th scope="col">Registration</th><th scope="col">Household / Family</th><th scope="col">Check-in time</th><th scope="col">Attendance Status</th><th scope="col">{batch?'Roll Call Target':'Attendance Action'}</th></tr></thead><tbody>{pagination.items.map(p=><tr key={p.key} aria-label={p.name} data-status={p.status} data-batch-target={batch?targetFor(p):undefined} onClick={e=>{if(batch&&!busy&&batchScope.some(person=>person.key===p.key)&&!(e.target as HTMLElement).closest('input,button,a'))toggleMember(p.member_id!);}}>
       {batch&&!closed&&<td className="event-attendance-select">{batchScope.some(person=>person.key===p.key)&&<input type="checkbox" aria-label={`Select ${p.name}`} checked={selection.has(p.member_id!)} disabled={busy} onChange={e=>{const checked=e.target.checked;setSelection(previous=>{const next=new Set(previous);if(checked)next.add(p.member_id!);else next.delete(p.member_id!);return next;});}}/>}</td>}
       <th scope="row"><div className="flex items-center gap-3"><span className="event-attendance-avatar">{p.name.split(/\s+/).slice(0,2).map(part=>part[0]).join('')}</span><div><strong>{p.name}</strong><p className="text-xs text-muted font-normal mt-1">{p.kind}</p></div></div></th>
@@ -133,7 +182,7 @@ export function EventAttendancePanel({eventId,header}:{eventId:number;header?:Re
       <p className="text-sm">Reopen the selected attendance scope to finalize remaining active members or newly imported responses. Existing decisions are preserved; marking corrections is available only on the event’s scheduled dates.</p>
       {error&&<p role="alert" className="event-invitations-error">{error}</p>}
     </Dialog>}
-    {walkIn&&<EventRsvpModal eventId={eventId} onClose={()=>setWalkIn(false)} onSaved={()=>void refresh()}/>}
+    {walkIn&&<EventRsvpModal eventId={eventId} onClose={()=>setWalkIn(false)} onSaved={()=>refreshAfterSave('Walk-in registered.')}/>}
   </section>;
 }
 

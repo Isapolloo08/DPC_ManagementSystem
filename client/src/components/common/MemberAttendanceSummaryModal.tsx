@@ -90,7 +90,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
 
-  // Water Baptism Milestone Edit State
+  // Baptism Milestone Edit State
   const [isEditingBaptism, setIsEditingBaptism] = useState<boolean>(false);
   const [baptismForm, setBaptismForm] = useState({
     baptism_status: "not_baptized",
@@ -882,22 +882,22 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
             </div>
           )}
 
-          {/* TAB 4: MILESTONES (WATER BAPTISM) */}
+          {/* TAB 4: MILESTONES (BAPTISM) */}
           {!isInitialLoading && !error && summaryData && activeTab === "milestones" && (
             <div className="space-y-4 animate-fadeIn">
               
               {/* Candidate Alert Banner */}
               {summaryData.baptism_tracker.should_alert && (
-                <div className="p-4 rounded-2xl bg-cyan-50 border-2 border-cyan-400/80 shadow-md space-y-2">
+                <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2.5">
-                      <span className="p-2 rounded-xl bg-cyan-600 text-white shadow-xs animate-bounce">
-                        <Droplets className="w-5 h-5 fill-white" />
+                      <span className="p-2 rounded-xl bg-indigo-100 text-indigo">
+                        <Droplets className="w-5 h-5" />
                       </span>
                       <div>
                         <h4 className="font-semibold text-xs text-stone-900 flex items-center gap-1.5">
                           <span>BAPTISM CEREMONY CANDIDATE ALERT</span>
-                          <span className="text-[12px] bg-cyan-700 text-white font-medium px-2 py-0.5 rounded-full">
+                          <span className="text-[12px] bg-indigo-100 text-indigo font-medium px-2 py-0.5 rounded-full">
                             Qualified
                           </span>
                         </h4>
@@ -907,34 +907,28 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 bg-white/90 px-3 py-1.5 rounded-xl border border-cyan-300 text-xs font-medium text-cyan-950 shadow-2xs">
-                      <Award className="w-4 h-4 text-amber-500" />
+                    <div className="flex items-center gap-1 bg-white px-3 py-1.5 rounded-xl border border-indigo-200 text-xs font-medium text-indigo">
+                      <Award className="w-4 h-4" />
                       <span>Eligible for Ceremony</span>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Water Baptism Milestone Studio Card */}
-              <div className="p-5 bg-indigo-950 text-white rounded-2xl border border-indigo-800 shadow-md space-y-4 text-xs">
-                <div className="flex items-center justify-between pb-3 border-b border-indigo-800 flex-wrap gap-2">
+              <div className="p-5 bg-white text-stone-900 rounded-2xl border border-stone-200 shadow-sm space-y-4 text-xs">
+                <div className="flex items-center justify-between pb-3 border-b border-stone-200 flex-wrap gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="p-2 rounded-xl bg-cyan-500/20 border border-cyan-400 text-cyan-300">
-                      <Droplets className="w-5 h-5 fill-cyan-300" />
+                    <span className="p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo">
+                      <Droplets className="w-5 h-5" />
                     </span>
                     <div>
-                      <h3 className="font-semibold text-sm text-amber-300">
-                        Water Baptism Ceremony Milestone
-                      </h3>
-                      <p className="text-[12px] text-indigo-200">
-                        Spiritual sacrament and ceremony milestones recording
-                      </p>
+                      <h3 className="font-semibold text-sm">Baptism</h3>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
                     {baptismSuccessMessage && (
-                      <span className="inline-flex items-center gap-1 bg-emerald-500 text-white text-[12px] font-medium px-2.5 py-1 rounded-full animate-bounce shadow-2xs">
+                      <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 text-[12px] font-medium px-2.5 py-1 rounded-full">
                         <Check className="w-3 h-3" />
                         <span>{baptismSuccessMessage}</span>
                       </span>
@@ -944,9 +938,9 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                       <button
                         type="button"
                         onClick={() => setIsEditingBaptism(true)}
-                        className="px-3.5 py-1.5 rounded-xl bg-indigo-800 hover:bg-indigo-700 text-amber-300 hover:text-amber-200 font-medium text-xs border border-indigo-700 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                        className="px-3.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo font-medium text-xs border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Pencil className="w-3.5 h-3.5 text-amber-300" />
+                        <Pencil className="w-3.5 h-3.5" />
                         <span>Edit / Update Status</span>
                       </button>
                     ) : null}
@@ -956,39 +950,39 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                 {!isEditingBaptism ? (
                   /* VIEW MODE */
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-                    <div className="bg-indigo-900/60 p-3.5 rounded-xl border border-indigo-800/80 space-y-1.5">
-                      <span className="text-[12px] text-indigo-300 block font-medium uppercase tracking-wider">
+                    <div className="bg-stone-50 p-3.5 rounded-xl border border-stone-200 space-y-1.5">
+                      <span className="text-[12px] text-stone-600 block font-medium uppercase tracking-wider">
                         Current Baptism Status
                       </span>
                       <div className="flex items-center gap-2 pt-0.5">
                         {baptismForm.baptism_status === "candidate" ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-300 bg-cyan-950/80 px-3 py-1 rounded-lg border border-cyan-500/50 shadow-2xs">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-800 bg-cyan-50 px-3 py-1 rounded-lg border border-cyan-200">
                             <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
                             <span><UIWaves aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Candidate for Ceremony</span>
                           </span>
                         ) : baptismForm.baptism_status === "scheduled" ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300 bg-amber-950/80 px-3 py-1 rounded-lg border border-amber-500/50 shadow-2xs">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 bg-amber-50 px-3 py-1 rounded-lg border border-amber-200">
                             <span><UICalendarDays aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Scheduled for Ceremony</span>
                           </span>
                         ) : (baptismForm.is_baptized || baptismForm.baptism_status === "baptized") ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 bg-emerald-950/80 px-3 py-1 rounded-lg border border-emerald-500/50 shadow-2xs">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                            <span><Droplets aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Water Baptized</span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Baptized</span>
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 bg-slate-900/80 px-3 py-1 rounded-lg border border-slate-700 shadow-2xs">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 bg-stone-100 px-3 py-1 rounded-lg border border-stone-200">
                             <span><UICircle aria-hidden="true" className="inline-block w-[1em] h-[1em] align-[-0.125em] shrink-0" /> Not Yet Baptized</span>
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="bg-indigo-900/60 p-3.5 rounded-xl border border-indigo-800/80 space-y-1.5">
-                      <span className="text-[12px] text-indigo-300 block font-medium uppercase tracking-wider">
+                    <div className="bg-stone-50 p-3.5 rounded-xl border border-stone-200 space-y-1.5">
+                      <span className="text-[12px] text-stone-600 block font-medium uppercase tracking-wider">
                         Officiating Minister / Ceremony Notes
                       </span>
-                      <p className="text-xs font-medium text-indigo-100 pt-0.5">
-                        {baptismForm.baptism_notes || <span className="text-indigo-400 italic font-normal">No minister / ceremony notes recorded yet.</span>}
+                      <p className="text-xs font-medium pt-0.5">
+                        {baptismForm.baptism_notes || <span className="text-stone-600 italic font-normal">No minister / ceremony notes recorded yet.</span>}
                       </p>
                     </div>
                   </div>
@@ -996,19 +990,20 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                   /* EDIT MODE */
                   <div className="space-y-3.5 pt-1">
                     <div className="space-y-2">
-                      <label className="font-medium text-indigo-200 text-[12px] block">
+                      <label className="font-medium text-stone-700 text-[12px] block">
                         Select Baptism Ceremony Status:
                       </label>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {[
                           { id: "not_baptized", label: "Not Yet Baptized", isBaptized: false },
-                          { id: "candidate", label: "Candidate for Ceremony", isBaptized: false, isAlert: true },
-                          { id: "scheduled", label: "Scheduled for Ceremony", isBaptized: false, isAlert: true },
+                          { id: "candidate", label: "Candidate for Ceremony", isBaptized: false },
+                          { id: "scheduled", label: "Scheduled for Ceremony", isBaptized: false },
                           { id: "baptized", label: "Baptized", isBaptized: true }
                         ].map((item) => (
                           <button
                             key={item.id}
                             type="button"
+                            aria-pressed={baptismForm.baptism_status === item.id}
                             onClick={() => setBaptismForm(prev => ({
                               ...prev,
                               baptism_status: item.id,
@@ -1016,12 +1011,8 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                             }))}
                             className={`py-2 px-2.5 rounded-xl font-medium text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer border ${
                               baptismForm.baptism_status === item.id
-                                ? item.isAlert
-                                  ? "bg-cyan-600 text-white border-cyan-300 shadow-md scale-[1.02]"
-                                  : item.isBaptized
-                                    ? "bg-emerald-600 text-white border-emerald-400 shadow-md scale-[1.02]"
-                                    : "bg-indigo-700 text-white border-indigo-400 shadow-xs"
-                                : "bg-indigo-900/60 text-indigo-200 border-indigo-700/60 hover:bg-indigo-800/80"
+                                ? "bg-indigo-100 text-indigo border-indigo-500"
+                                : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100"
                             }`}
                           >
                             <span>{item.label}</span>
@@ -1031,7 +1022,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                     </div>
 
                     <div>
-                      <label className="font-medium text-indigo-200 text-[12px] block mb-1">
+                      <label className="font-medium text-stone-700 text-[12px] block mb-1">
                         Officiating Minister / Ceremony Notes:
                       </label>
                       <input
@@ -1039,7 +1030,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                         placeholder="e.g. Pastor Juan Dela Cruz • DPC Baptism Service"
                         value={baptismForm.baptism_notes}
                         onChange={(e) => setBaptismForm(prev => ({ ...prev, baptism_notes: e.target.value }))}
-                        className="w-full bg-white text-indigo-950 p-2.5 rounded-xl border border-indigo-200 focus:outline-none focus:border-cyan-400 font-medium text-xs"
+                        className="w-full bg-white text-stone-900 placeholder:text-stone-500 p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:border-indigo-500 font-medium text-xs"
                       />
                     </div>
 
@@ -1048,7 +1039,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                         type="button"
                         disabled={isSavingBaptism}
                         onClick={() => setIsEditingBaptism(false)}
-                        className="px-4 py-2 rounded-xl bg-indigo-900/70 hover:bg-indigo-800 text-indigo-200 font-medium text-xs border border-indigo-700 cursor-pointer transition-colors"
+                        className="px-4 py-2 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 font-medium text-xs border border-stone-200 cursor-pointer transition-colors"
                       >
                         Cancel
                       </button>
@@ -1056,7 +1047,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                         type="button"
                         disabled={isSavingBaptism}
                         onClick={handleSaveBaptism}
-                        className="px-5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-indigo-950 font-medium text-xs shadow-md transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        className="px-5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-medium text-xs shadow-sm transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         {isSavingBaptism ? (
                           <>
@@ -1065,7 +1056,7 @@ export const MemberAttendanceSummaryModal: React.FC<MemberAttendanceSummaryModal
                           </>
                         ) : (
                           <>
-                            <Check className="w-3.5 h-3.5 text-indigo-950" />
+                            <Check className="w-3.5 h-3.5" />
                             <span>Save Status</span>
                           </>
                         )}

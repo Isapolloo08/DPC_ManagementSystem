@@ -39,7 +39,7 @@ export function MemberRowActions(props: Props) {
   }, [open, props.canEdit]);
   const items = [
     { label: 'Attendance Intelligence, Rates & Streaks', icon: TrendingUp, action: props.onOverview },
-    { label: 'Water Baptism Milestones & Attendance Tracker', icon: Calendar, action: props.onMilestones },
+    { label: 'Baptism Milestones & Attendance Tracker', icon: Calendar, action: props.onMilestones },
     { label: 'Send Birthday Blessing', icon: Gift, action: props.onGreeting },
     ...(props.canEdit ? [{ label: 'Delete Member Record', icon: Trash2, action: props.onDelete, destructive: true }] : []),
   ];

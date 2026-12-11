@@ -53,8 +53,14 @@ async function prepare(page: Page, theme = 'light', role = 'Admin') {
 }
 
 async function navigate(page: Page, label: string) {
-  if (await page.getByRole('button', { name: 'Toggle navigation menu' }).isVisible()) await page.getByRole('button', { name: 'Toggle navigation menu' }).click();
-  await page.locator('aside').getByRole('button', { name: label, exact: true }).click();
+  const menu = page.getByRole('button', { name: 'Toggle navigation menu' });
+  const destination = page.locator('aside').getByRole('button', { name: label, exact: true });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await destination.press('Enter');
+  } else {
+    await destination.click();
+  }
 }
 
 const token = 'a'.repeat(64);
@@ -114,6 +120,11 @@ for(const theme of ['light','dark'])test(`one manual finish action reviews event
   await page.getByRole('button',{name:'Absent / Excused',exact:true}).click();await expect(page.getByRole('row',{name:'Ana Excused',exact:true}).getByText('Excused',{exact:true})).toBeVisible();
   expect(state.writes).toEqual([]);expect(state.errors).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+async function confirmEventArrival(page: Page, name: string) {
+  await page.getByRole('button', { name: `Attendance actions for ${name}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Confirm present', exact: true }).click();
+}
+
 for(const theme of ['light','dark']) test(`Sunday reflection is opt-in and visible in individual and batch confirmations (${theme})`,async({page},info)=>{
   if(theme==='dark')await page.setViewportSize({width:390,height:844});
   const state=await prepare(page,theme,'Coordinator');
@@ -139,18 +150,18 @@ for(const theme of ['light','dark']) test(`Sunday reflection is opt-in and visib
   await expect(panel.getByLabel('Sunday service date')).toHaveValue('2026-10-25');
   await panel.getByRole('button',{name:'Save Sunday reflection'}).click();
   await expect(panel).toContainText('Enabled for 2026-10-25');expect(settings).toEqual(['2026-10-25']);
-  await page.getByRole('row',{name:'Maria Reyes',exact:true}).getByRole('button',{name:'Confirm present',exact:true}).click();
+  await confirmEventArrival(page, 'Maria Reyes');
   const arrival=page.getByRole('dialog',{name:'Confirm actual arrival'});
   await expect(arrival).toContainText('Sunday Worship on 2026-10-25');expect(marks).toEqual([]);
   await arrival.getByRole('button',{name:'Cancel',exact:true}).click();
-  await page.getByRole('row',{name:'Guest Visitor',exact:true}).getByRole('button',{name:'Confirm present',exact:true}).click();
+  await confirmEventArrival(page, 'Guest Visitor');
   await expect(arrival).not.toContainText('Sunday Worship on');await arrival.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.getByRole('button',{name:'Batch Roll Call',exact:true}).click();await page.getByLabel('Select Maria Reyes',{exact:true}).check();
   await page.getByRole('button',{name:'Save Attendance Changes',exact:true}).click();
   const review=page.getByRole('dialog',{name:'Review batch roll call'});
   await expect(review).toContainText('Sunday Worship on 2026-10-25');await review.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.getByRole('button',{name:'Exit Batch Roll Call',exact:true}).click();
-  await page.getByRole('row',{name:'Maria Reyes',exact:true}).getByRole('button',{name:'Confirm present',exact:true}).click();
+  await confirmEventArrival(page, 'Maria Reyes');
   await arrival.getByRole('button',{name:'Person is here — mark Present',exact:true}).click();
   await expect(arrival).toHaveCount(0);
   expect(marks).toEqual([{member_id:7,status:'attended',reason:'',expected_sunday_service_date:'2026-10-25'}]);
@@ -159,6 +170,71 @@ for(const theme of ['light','dark']) test(`Sunday reflection is opt-in and visib
   expect(state.errors).toEqual([]);expect(state.writes).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+test('saved event attendance coalesces live refreshes and retries only the rate-limited roster', async ({ page }) => {
+  const event = { id: 40, title: 'October Fellowship', start_time: '2026-10-25T09:00:00+08:00', end_time: '2026-10-25T12:00:00+08:00' };
+  let sendLiveUpdate: (() => void) | undefined;
+  await page.routeWebSocket('**/socket.io/**', ws => {
+    ws.onMessage(message => {
+      if (typeof message === 'string' && message.startsWith('40')) {
+        ws.send('40{"sid":"preview-socket"}');
+        sendLiveUpdate = () => ws.send('42["events:changed",{"id":40}]');
+      }
+    });
+    ws.send('0{"sid":"preview-engine","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}');
+  });
+  await prepare(page);
+  await page.clock.setFixedTime(new Date('2026-10-25T14:00:00+08:00'));
+  let writes = 0;
+  let throttle = false;
+  const reads: number[] = [];
+  await page.route('**/api/events*', route => route.fulfill({ json: [event] }));
+  await page.route('**/api/events/40/attendance-roster*', route => {
+    reads.push(performance.now());
+    if (throttle) {
+      throttle = false;
+      return route.fulfill({
+        status: 429,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'Retry-After',
+          'Retry-After': '1',
+        },
+        body: 'Too Many Requests',
+      });
+    }
+    return route.fulfill({ json: {
+      event, guests: [], summary: {}, attendees: [{
+        member_id: 7, first_name: 'Maria', last_name: 'Reyes', status: writes ? 'attended' : 'registered',
+        invitation_answer: 'yes', attendance_confirmed: writes > 0,
+      }],
+    } });
+  });
+  await page.route('**/api/events/40/participation/mark', route => {
+    writes++;
+    throttle = true;
+    sendLiveUpdate!();
+    return route.fulfill({ json: { success: true } });
+  });
+  await navigate(page, 'Attendance Live');
+  await page.getByRole('button', { name: 'Special Event Check-In', exact: true }).click();
+  await expect.poll(() => !!sendLiveUpdate).toBe(true);
+  const attendee = page.getByRole('row', { name: 'Maria Reyes', exact: true });
+  await confirmEventArrival(page, 'Maria Reyes');
+  const dialog = page.getByRole('dialog', { name: 'Confirm actual arrival' });
+  await dialog.getByRole('button', { name: 'Person is here — mark Present' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Attendance saved. Roster refresh is delayed.')).toBeVisible();
+  sendLiveUpdate!();
+  await expect(attendee.getByText('Present', { exact: true })).toBeVisible();
+  await expect(page.getByText('Attendance saved.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Roster refresh is delayed.', { exact: false })).toHaveCount(0);
+  expect(writes).toBe(1);
+  expect(reads).toHaveLength(3);
+  expect(reads[2] - reads[1]).toBeGreaterThanOrEqual(950);
+  sendLiveUpdate!();
+  await expect.poll(() => reads.length).toBe(4);
+});
+
 for(const theme of ['light','dark']) test(`special event batch roll call reviews scope, preserves decisions and retries safely (${theme})`,async({page},info)=>{
   if(theme==='dark')await page.setViewportSize({width:390,height:844});
   const state=await prepare(page,theme,'Coordinator');

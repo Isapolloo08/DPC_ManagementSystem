@@ -71,7 +71,8 @@ app.use(helmet({
 app.use(cors({
   origin: "*",
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+  allowedHeaders: ["Content-Type", "Authorization"],
+  exposedHeaders: ["Retry-After"]
 }));
 
 // 5. Structured Pino HTTP Request Logger (captures request duration ms and status)

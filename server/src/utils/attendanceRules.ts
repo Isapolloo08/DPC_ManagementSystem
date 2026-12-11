@@ -473,9 +473,9 @@ export async function computeMemberAttendanceSummary(
   const isAttendanceQualified = !isBaptized && (sundayAttended >= 10 || ((consistencyRate || 0) >= 65 && sundayAttended >= 6));
   const shouldAlertForBaptism = isCandidate || isAttendanceQualified;
   const alertReason = isCandidate
-    ? "This member is scheduled or nominated for the Water Baptism Ceremony."
+    ? "This member is scheduled or nominated for the Baptism Ceremony."
     : isAttendanceQualified
-      ? "This member has demonstrated faithful Sunday attendance and qualifies for Water Baptism!"
+      ? "This member has demonstrated faithful Sunday attendance and qualifies for Baptism!"
       : null;
 
   const baptismTracker: BaptismMilestoneTracker = {

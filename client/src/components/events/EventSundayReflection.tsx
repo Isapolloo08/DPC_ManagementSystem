@@ -6,7 +6,7 @@ import type {EventAttendanceRosterResponse} from '../../types';
 
 const localDate=(value:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
 
-export function EventSundayReflection({data,busy,onBusyChange,onSaved,onError}:{data:EventAttendanceRosterResponse;busy:boolean;onBusyChange:(busy:boolean)=>void;onSaved:()=>Promise<void>;onError:(message:string)=>void}) {
+export function EventSundayReflection({data,busy,onBusyChange,onSaved,onError}:{data:EventAttendanceRosterResponse;busy:boolean;onBusyChange:(busy:boolean)=>void;onSaved:()=>void;onError:(message:string)=>void}) {
   const savedDate=data.event.sunday_service_date||'';
   const firstDate=localDate(data.event.start_time),lastDate=localDate(data.event.end_time);
   const [enabled,setEnabled]=useState(!!savedDate),[date,setDate]=useState(savedDate||firstDate),[saving,setSaving]=useState(false);
@@ -16,7 +16,7 @@ export function EventSundayReflection({data,busy,onBusyChange,onSaved,onError}:{
   const locked=busy||saving||!!data.attendance_closed_at;
   const save=async()=>{
     setSaving(true);onBusyChange(true);onError('');
-    try{await api.setEventSundayReflection(data.event.id,enabled?date:null);await onSaved();}
+    try{await api.setEventSundayReflection(data.event.id,enabled?date:null);onSaved();}
     catch(error){onError(error instanceof Error?error.message:'Sunday reflection was not saved.');}
     finally{setSaving(false);onBusyChange(false);}
   };

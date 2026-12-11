@@ -133,6 +133,16 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export class ApiHttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryAfter: string | null,
+  ) {
+    super(message);
+  }
+}
+
 /**
  * Robust HTTP client with Exponential Backoff + Jitter retry for network & 5xx errors
  */
@@ -205,7 +215,11 @@ async function performRequest<T>(endpoint: string, options: RequestInit, maxRetr
           continue;
         }
 
-        throw new Error(data?.error || data?.message || `Server request failed with status ${res.status}`);
+        throw new ApiHttpError(
+          data?.error || data?.message || `Server request failed with status ${res.status}`,
+          res.status,
+          res.headers.get("Retry-After"),
+        );
       }
 
       return data as T;
@@ -1193,8 +1207,8 @@ export const api = {
   },
 
   // Event Attendance Roster & Marking
-  getEventAttendanceRoster: (eventId: number,ministryId='all') =>
-    request<EventAttendanceRosterResponse>(`/events/${eventId}/attendance-roster?ministry_id=${encodeURIComponent(ministryId)}`),
+  getEventAttendanceRoster: (eventId: number, ministryId = 'all', signal?: AbortSignal) =>
+    request<EventAttendanceRosterResponse>(`/events/${eventId}/attendance-roster?ministry_id=${encodeURIComponent(ministryId)}`, { signal }),
   setEventSundayReflection: (eventId:number,sunday_service_date:string|null) => request(`/events/${eventId}/participation/sunday-reflection`,{method:'PUT',body:JSON.stringify({sunday_service_date})}),
   markEventParticipant: (eventId:number,body:{member_id?:number;response_id?:number;status:string;reason?:string;expected_sunday_service_date?:string|null}) => request(`/events/${eventId}/participation/mark`,{method:'POST',body:JSON.stringify(body)},0),
   previewEventClose: (eventId:number,reflectSunday=false,ministryId='all',ministryIds?:number[]) => request<import('./types').EventClosePreview>(`/events/${eventId}/participation/close-preview?sunday=${reflectSunday?'1':'0'}&${ministryIds===undefined?`ministry_id=${encodeURIComponent(ministryId)}`:`ministry_ids=${ministryIds.join(',')}`}`),
