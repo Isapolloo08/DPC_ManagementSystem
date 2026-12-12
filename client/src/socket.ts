@@ -1,26 +1,9 @@
 import { io, Socket } from "socket.io-client";
 import { useEffect, useState, useRef } from "react";
-import { normalizeServerUrl } from "./api";
+import { getApiBase } from "./api";
 import { isGuideSandbox } from "./components/help/sandbox/runtime";
 
-export const getSocketUrl = () => {
-  if (typeof window !== "undefined") {
-    try {
-      const configuredIp = localStorage.getItem("dpc_server_ip");
-      if (configuredIp && configuredIp.trim()) {
-        return normalizeServerUrl(configuredIp);
-      }
-    } catch (_) {}
-  }
-  const envUrl = (import.meta as any).env?.VITE_API_URL;
-  if (envUrl) return normalizeServerUrl(envUrl);
-  if (typeof window === "undefined") return "http://127.0.0.1:4000";
-  const { hostname, protocol } = window.location;
-  if (!hostname || hostname === "localhost" || hostname === "127.0.0.1" || protocol === "file:" || protocol === "app:") {
-    return "http://127.0.0.1:4000";
-  }
-  return `${protocol}//${hostname}:4000`;
-};
+export const getSocketUrl = () => getApiBase().replace(/\/api\/?$/i, "");
 
 const SOCKET_URL = getSocketUrl();
 
